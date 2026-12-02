@@ -1,0 +1,20 @@
+- type: shader
+  id: RedshiftSpriteAOMask
+  kind: source
+  path: "/Textures/_Redshift/Shaders/sprite_ao_mask.swsl"
+
+- type: shader
+  id: RedshiftSpriteAOMaskFill
+  kind: canvas
+  light_mode: unshaded
+  blend_mode: none
+
+- type: shader
+  id: RedshiftSpriteAOHorizontalBlur
+  kind: source
+  path: "/Textures/_Redshift/Shaders/sprite_ao_horizontal.swsl"
+
+- type: shader
+  id: RedshiftSpriteAOBlur
+  kind: source
+  path: "/Textures/_Redshift/Shaders/sprite_ao_blur.swsl"
