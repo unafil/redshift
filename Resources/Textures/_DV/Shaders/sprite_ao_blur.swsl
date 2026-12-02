@@ -1,0 +1,21 @@
+light_mode unshaded;
+blend_mode multiply;
+
+#include "/Textures/_DV/Shaders/sprite_ao_kernel.swsl"
+
+uniform sampler2D clipMask;
+uniform highp vec2 sampleStep;
+uniform highp float offset;
+uniform highp float opacity;
+uniform highp vec4 tint;
+
+void fragment()
+{
+    // The clip mask has the same pixel grid as the viewport.
+    if (texture2D(clipMask, UV).a < 0.5)
+        discard;
+
+    highp vec2 source = UV + vec2(0.0, offset);
+    highp float coverage = clamp(1.0 - sampleTransmittance(source, sampleStep), 0.0, 1.0) * opacity;
+    COLOR = vec4(tint.rgb * coverage, coverage);
+}

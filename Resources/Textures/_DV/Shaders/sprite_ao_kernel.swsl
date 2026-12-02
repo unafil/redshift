@@ -1,0 +1,9 @@
+highp float sampleTransmittance(highp vec2 center, highp vec2 sampleStep)
+{
+    highp float sum = zTexture(center).r * 0.227027;
+    sum += (zTexture(center - sampleStep).r + zTexture(center + sampleStep).r) * 0.194595;
+    sum += (zTexture(center - 2.0 * sampleStep).r + zTexture(center + 2.0 * sampleStep).r) * 0.121622;
+    sum += (zTexture(center - 3.0 * sampleStep).r + zTexture(center + 3.0 * sampleStep).r) * 0.054054;
+    sum += (zTexture(center - 4.0 * sampleStep).r + zTexture(center + 4.0 * sampleStep).r) * 0.016216;
+    return sum;
+}

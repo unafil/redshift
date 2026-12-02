@@ -1,0 +1,8 @@
+light_mode unshaded;
+blend_mode multiply;
+
+void fragment()
+{
+    // Multiply combines the uncovered fractions in RGB and preserves the destination clip in alpha.
+    COLOR = vec4(0.0, 0.0, 0.0, zTexture(UV).a);
+}

@@ -1,0 +1,12 @@
+light_mode unshaded;
+blend_mode none;
+
+#include "/Textures/_DV/Shaders/sprite_ao_kernel.swsl"
+
+uniform highp vec2 sampleStep;
+
+void fragment()
+{
+    highp float transmittance = sampleTransmittance(UV, sampleStep);
+    COLOR = vec4(vec3(transmittance), 1.0);
+}
