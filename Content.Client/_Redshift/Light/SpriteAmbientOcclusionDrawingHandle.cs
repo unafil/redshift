@@ -1,7 +1,7 @@
 using System.Numerics;
 using Robust.Client.Graphics;
 
-namespace Content.Client._DV.Light;
+namespace Content.Client._Redshift.Light;
 
 /// <summary>
 /// Projects the engine's sprite-layer draws into a screen-space mask.

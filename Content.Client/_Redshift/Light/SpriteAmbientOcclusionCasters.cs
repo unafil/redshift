@@ -12,7 +12,7 @@ using Robust.Shared.Map;
 using Robust.Shared.Physics;
 using SpriteDepth = Content.Shared.DrawDepth.DrawDepth;
 
-namespace Content.Client._DV.Light;
+namespace Content.Client._Redshift.Light;
 
 /// <summary>
 /// Selects world sprites that can be rendered into the AO mask with their normal layer transforms.

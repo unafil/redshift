@@ -1,8 +1,8 @@
-using Content.Shared._DV.CCVars;
+using Content.Shared._Redshift.CCVars;
 using Robust.Client.Graphics;
 using Robust.Shared.Configuration;
 
-namespace Content.Client._DV.Light;
+namespace Content.Client._Redshift.Light;
 
 public sealed class SpriteAmbientOcclusionSystem : EntitySystem
 {
@@ -14,7 +14,7 @@ public sealed class SpriteAmbientOcclusionSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        Subs.CVar(_config, DCCVars.SpriteAmbientOcclusion, SetEnabled, true);
+        Subs.CVar(_config, RedshiftCVars.SpriteAmbientOcclusion, SetEnabled, true);
     }
 
     public override void Shutdown()

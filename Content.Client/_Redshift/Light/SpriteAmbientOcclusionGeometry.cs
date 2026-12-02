@@ -6,7 +6,7 @@ using Robust.Shared.Graphics;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 
-namespace Content.Client._DV.Light;
+namespace Content.Client._Redshift.Light;
 
 /// <summary>
 /// Builds the floor coverage and conservative field-of-view geometry for the sprite AO mask.

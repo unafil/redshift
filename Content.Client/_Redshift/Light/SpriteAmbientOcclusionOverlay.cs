@@ -1,7 +1,7 @@
 using System.Numerics;
 using Content.Client.Graphics;
 using Content.Client.Light;
-using Content.Shared._DV.CCVars;
+using Content.Shared._Redshift.CCVars;
 using Robust.Client.Graphics;
 using Robust.Shared.Configuration;
 using Robust.Shared.Enums;
@@ -10,17 +10,17 @@ using Robust.Shared.Map;
 using Robust.Shared.Profiling;
 using Robust.Shared.Prototypes;
 
-namespace Content.Client._DV.Light;
+namespace Content.Client._Redshift.Light;
 
 /// <summary>
 /// Draws one shared contact shadow beneath the viewport's world sprites.
 /// </summary>
 internal sealed class SpriteAmbientOcclusionOverlay : Overlay
 {
-    private static readonly ProtoId<ShaderPrototype> MaskShader = "DVSpriteAOMask";
-    private static readonly ProtoId<ShaderPrototype> MaskFillShader = "DVSpriteAOMaskFill";
-    private static readonly ProtoId<ShaderPrototype> HorizontalShader = "DVSpriteAOHorizontalBlur";
-    private static readonly ProtoId<ShaderPrototype> CompositeShader = "DVSpriteAOBlur";
+    private static readonly ProtoId<ShaderPrototype> MaskShader = "RedshiftSpriteAOMask";
+    private static readonly ProtoId<ShaderPrototype> MaskFillShader = "RedshiftSpriteAOMaskFill";
+    private static readonly ProtoId<ShaderPrototype> HorizontalShader = "RedshiftSpriteAOHorizontalBlur";
+    private static readonly ProtoId<ShaderPrototype> CompositeShader = "RedshiftSpriteAOBlur";
     private static readonly Vector4 ShadowTint = Color.FromSrgb(Color.FromHex("#04080F")).RGBA;
     private static readonly Color EmptyMask = Color.White.WithAlpha(0f);
 
@@ -53,7 +53,7 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
     {
         using var profile = Profile("Sprite Ambient Occlusion");
 
-        var opacity = ReadSetting(DCCVars.SpriteAmbientOcclusionOpacity, 1f);
+        var opacity = ReadSetting(RedshiftCVars.SpriteAmbientOcclusionOpacity, 1f);
         if (opacity <= 0f || args.Viewport.Eye is not { } eye)
             return;
 
@@ -69,8 +69,8 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
         var screen = args.RenderHandle.DrawingHandleScreen;
         var previousTransform = world.GetTransform();
         var previousShader = world.GetShader();
-        var step = ReadSetting(DCCVars.SpriteAmbientOcclusionBlur, 4f) * projection.SpritePixelUv;
-        var offset = ReadSetting(DCCVars.SpriteAmbientOcclusionOffset, 8f) * projection.SpritePixelUv.Y;
+        var step = ReadSetting(RedshiftCVars.SpriteAmbientOcclusionBlur, 4f) * projection.SpritePixelUv;
+        var offset = ReadSetting(RedshiftCVars.SpriteAmbientOcclusionOffset, 8f) * projection.SpritePixelUv.Y;
 
         try
         {

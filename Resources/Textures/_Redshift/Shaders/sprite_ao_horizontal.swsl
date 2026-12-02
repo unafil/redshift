@@ -1,7 +1,7 @@
 light_mode unshaded;
 blend_mode none;
 
-#include "/Textures/_DV/Shaders/sprite_ao_kernel.swsl"
+#include "/Textures/_Redshift/Shaders/sprite_ao_kernel.swsl"
 
 uniform highp vec2 sampleStep;
 

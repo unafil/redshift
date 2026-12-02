@@ -1,14 +1,15 @@
 using Robust.Shared.Configuration;
 
-namespace Content.Shared._DV.CCVars;
+namespace Content.Shared._Redshift.CCVars;
 
-public sealed partial class DCCVars
+[CVarDefs]
+public static class RedshiftCVars
 {
     /// <summary>
-    /// Enables experimental contact shadows from world sprites.
+    /// Enables contact shadows from world sprites.
     /// </summary>
     public static readonly CVarDef<bool> SpriteAmbientOcclusion =
-        CVarDef.Create("graphics.sprite_ambient_occlusion", false, CVar.CLIENTONLY | CVar.ARCHIVE);
+        CVarDef.Create("graphics.sprite_ambient_occlusion", true, CVar.CLIENTONLY | CVar.ARCHIVE);
 
     public static readonly CVarDef<float> SpriteAmbientOcclusionOpacity =
         CVarDef.Create("graphics.sprite_ambient_occlusion_opacity", 2f / 3f, CVar.CLIENTONLY | CVar.ARCHIVE);
