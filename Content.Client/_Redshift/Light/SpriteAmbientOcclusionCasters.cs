@@ -105,6 +105,11 @@ internal sealed class SpriteAmbientOcclusionCasters(IEntityManager entities) : I
 
             if (layer.Shader != null)
             {
+                // The world renderer uses these stencil layers to clip clothing. The mask handle
+                // skips them, leaving the ordinary body layers to cast the shadow.
+                if (layer.ShaderPrototype?.Id is "StencilClear" or "StencilMask" or "StencilDraw" or "StencilEqualDraw")
+                    continue;
+
                 // The mask handle skips this draw. The body should still cast while the bubble is visible.
                 if (_sprites.LayerMapTryGet(sprite, TypingIndicatorLayers.Base, out var typingLayer, false) &&
                     i == typingLayer)

@@ -53,7 +53,7 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
     {
         using var profile = Profile("Sprite Ambient Occlusion");
 
-        var opacity = ReadSetting(RedshiftCVars.SpriteAmbientOcclusionOpacity, 1f);
+        var opacity = ReadSetting(RedshiftCCVars.SpriteAmbientOcclusionOpacity, 1f);
         if (opacity <= 0f || args.Viewport.Eye is not { } eye)
             return;
 
@@ -69,8 +69,8 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
         var screen = args.RenderHandle.DrawingHandleScreen;
         var previousTransform = world.GetTransform();
         var previousShader = world.GetShader();
-        var step = ReadSetting(RedshiftCVars.SpriteAmbientOcclusionBlur, 4f) * projection.SpritePixelUv;
-        var offset = ReadSetting(RedshiftCVars.SpriteAmbientOcclusionOffset, 8f) * projection.SpritePixelUv.Y;
+        var step = ReadSetting(RedshiftCCVars.SpriteAmbientOcclusionBlur, 4f) * projection.SpritePixelUv;
+        var offset = ReadSetting(RedshiftCCVars.SpriteAmbientOcclusionOffset, 8f) * projection.SpritePixelUv.Y;
 
         try
         {

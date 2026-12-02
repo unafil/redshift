@@ -14,7 +14,7 @@ public sealed class SpriteAmbientOcclusionSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        Subs.CVar(_config, RedshiftCVars.SpriteAmbientOcclusion, SetEnabled, true);
+        Subs.CVar(_config, RedshiftCCVars.SpriteAmbientOcclusion, SetEnabled, true);
     }
 
     public override void Shutdown()
