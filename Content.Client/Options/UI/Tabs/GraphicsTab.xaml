@@ -17,6 +17,9 @@
                 <CheckBox Name="AmbientOcclusionCheckBox" Text="{Loc 'ui-options-ambient-occlusion'}" />
                 <CheckBox Name="SpriteAmbientOcclusionCheckBox"
                           Text="{Loc 'ui-options-redshift-sprite-ambient-occlusion'}" /> <!-- Redshift -->
+                <CheckBox Name="SpriteAmbientOcclusionFullResolutionCheckBox"
+                          Text="{Loc 'ui-options-redshift-sprite-ao-high-quality'}"
+                          ToolTip="{Loc 'ui-options-redshift-sprite-ao-high-quality-tooltip'}" /> <!-- Redshift -->
 
                 <!-- Interface -->
                 <Label Text="{Loc 'ui-options-interface-label'}" StyleClasses="LabelKeyText"/>

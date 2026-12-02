@@ -152,7 +152,7 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
         world.DrawPrimitives(DrawPrimitiveTopology.TriangleStrip, blurred.Texture, _compositeQuad, Color.White);
     }
 
-    private static bool TryGetProjection(IClydeViewport viewport, IEye eye, out Projection projection)
+    private bool TryGetProjection(IClydeViewport viewport, IEye eye, out Projection projection)
     {
         projection = default;
         var size = viewport.RenderTarget.Size;
@@ -166,10 +166,10 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
             return false;
 
         // Clyde snaps vertices to render-target pixels. Mask the sprites on the viewport's grid,
-        // then let the horizontal blur pass downsample with linear filtering.
-        var blurSize = pixelsPerSpritePixel.X >= 2 && pixelsPerSpritePixel.Y >= 2
-            ? new Vector2i((size.X + 1) / 2, (size.Y + 1) / 2)
-            : size;
+        // and downsample the horizontal blur when there is at least one texel per native sprite pixel.
+        var downsample = !_config.GetCVar(RedshiftCCVars.SpriteAmbientOcclusionFullResolution)
+            && pixelsPerSpritePixel.X >= 2 && pixelsPerSpritePixel.Y >= 2;
+        var blurSize = downsample ? new Vector2i((size.X + 1) / 2, (size.Y + 1) / 2) : size;
         projection = new Projection(size, blurSize, worldToViewport, viewportToWorld, pixelsPerSpritePixel / (Vector2) size);
         return true;
     }
