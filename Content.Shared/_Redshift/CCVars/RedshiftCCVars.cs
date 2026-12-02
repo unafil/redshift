@@ -11,12 +11,6 @@ public static class RedshiftCCVars
     public static readonly CVarDef<bool> SpriteAmbientOcclusion =
         CVarDef.Create("display.sprite_ambient_occlusion", true, CVar.CLIENTONLY | CVar.ARCHIVE);
 
-    /// <summary>
-    /// Runs the sprite AO blur at viewport resolution even when the viewport is upscaled.
-    /// </summary>
-    public static readonly CVarDef<bool> SpriteAmbientOcclusionFullResolution =
-        CVarDef.Create("display.sprite_ambient_occlusion_full_resolution", false, CVar.CLIENTONLY | CVar.ARCHIVE);
-
     public static readonly CVarDef<float> SpriteAmbientOcclusionOpacity =
         CVarDef.Create("display.sprite_ambient_occlusion_opacity", 1f, CVar.CLIENTONLY | CVar.ARCHIVE);
 
