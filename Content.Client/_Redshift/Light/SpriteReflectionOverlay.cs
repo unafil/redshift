@@ -1,6 +1,7 @@
 using System.Numerics;
 using Content.Client.Graphics;
 using Content.Shared._Redshift.Light;
+using Content.Shared.Fluids;
 using Content.Shared.Maps;
 using Robust.Client.ComponentTrees;
 using Robust.Client.GameObjects;
@@ -179,13 +180,23 @@ internal sealed class SpriteReflectionOverlay : Overlay
             return;
 
         var sprite = new Entity<SpriteComponent>(entry.Uid, entry.Component);
-        var material = Puddle;
+        Color material;
         if (surface.AnimatedWater)
         {
             var frame = _sprites.TryGetLayer((entry.Uid, entry.Component), 0, out var layer, logMissing: false)
                 ? layer.AnimationFrame
                 : 0;
             material = Color.ToSrgb(new Color(1f, 0f, frame % 8 / 8f));
+        }
+        else
+        {
+            // Puddle appearance already blends solution opacity as its contents change.
+            // Fade reflections quickly as a spill approaches the opacity of blood.
+            var translucency = Math.Clamp((1f - sprite.Comp.Color.A) / (1f - SharedPuddleSystem.DefaultPuddleOpacity), 0f, 1f);
+            if (translucency <= 0f)
+                return;
+
+            material = Puddle.WithAlpha(translucency * translucency);
         }
 
         var (position, rotation) = _transforms.GetWorldPositionRotation(entry.Transform);

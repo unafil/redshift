@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Content.Client.Interactable.Components;
+using Content.Client.Movement.Systems;
 using Content.Shared.Chat.TypingIndicator;
 using Content.Shared.Conveyor;
 using Content.Shared.Ghost;
@@ -27,6 +29,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
     private readonly SpriteTreeSystem _tree = entities.System<SpriteTreeSystem>();
     private readonly SharedTransformSystem _transforms = entities.System<SharedTransformSystem>();
     private readonly OccluderSystem _occluders = entities.System<OccluderSystem>();
+    private readonly FloorOcclusionSystem _floorOcclusion = entities.System<FloorOcclusionSystem>();
     private readonly List<Caster> _casters = new();
     private readonly List<DisplacementHelper> _displacementHelpers = new();
     private readonly List<Reflection> _reflections = new();
@@ -159,7 +162,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
     private bool CastsShadow(in ComponentTreeEntry<SpriteComponent> entry)
     {
         var sprite = entry.Component;
-        if (!sprite.Visible || sprite.Color.A <= 0f || sprite.PostShader != null)
+        if (!sprite.Visible || sprite.Color.A <= 0f)
             return false;
 
         if (!IsCasterDepth((SpriteDepth) sprite.DrawDepth))
@@ -167,6 +170,12 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
 
         var uid = entry.Uid;
         if (IsFloorDetail(uid) || IsTransient(uid) || HasWallOcclusion(uid) || IsConcealed(uid, entry.Transform))
+            return false;
+
+        // The ground passes redraw sprite layers without the hover outline or the waterline fade.
+        // Other post shaders can change the sprite's visibility or shape.
+        if (sprite.PostShader is { } shader && !_floorOcclusion.UsesShader(shader) &&
+            !(entities.TryGetComponent(uid, out InteractionOutlineComponent? outline) && outline.UsesShader(shader)))
             return false;
 
         return HasUsableLayers((uid, sprite));

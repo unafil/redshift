@@ -16,9 +16,8 @@ void fragment()
 
     highp vec2 world = worldOrigin + worldDx * FRAGCOORD.x + worldDy * FRAGCOORD.y;
     highp float wave = sin(world.y * 17.0 + world.x * 4.0 - phase);
-    highp float ripple = sin(world.y * 24.0 + world.x * 10.0 - TIME * 3.1);
     highp vec2 offset = spritePixel * vec2(
-        water * wave * 1.7 + puddle * ripple * 0.65,
+        water * wave * 1.7,
         water * sin(world.x * 10.0 + phase) * 0.65);
     highp vec2 coord = FRAGCOORD.xy * SCREEN_PIXEL_SIZE + offset;
     highp vec4 reflection = vec4(0.0);
@@ -31,8 +30,7 @@ void fragment()
     highp vec3 tint = mix(vec3(0.64, 0.86, 1.0), vec3(0.48, 0.78, 0.89), water);
     tint = mix(tint, vec3(0.80, 0.88, 0.94), puddle);
     highp float reflected = coverage * (0.32 - 0.05 * water + 0.22 * puddle);
-    highp float sheen = 0.035 * water * smoothstep(0.72, 0.99, wave)
-        + 0.12 * puddle * smoothstep(0.82, 0.99, ripple);
+    highp float sheen = 0.035 * water * smoothstep(0.72, 0.99, wave);
     highp float alpha = reflected + sheen * (1.0 - reflected);
     highp vec3 color = (mirroredColor * tint * reflected +
         vec3(0.57, 0.78, 0.90) * sheen * (1.0 - reflected)) / max(alpha, 0.004);
