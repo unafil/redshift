@@ -4,20 +4,22 @@ using Robust.Client.Graphics;
 namespace Content.Client._Redshift.Light;
 
 /// <summary>
-/// Projects the engine's sprite-layer draws into a screen-space mask.
+/// Routes ordinary sprite layers through the shader and transform of an overlay pass.
 /// </summary>
-internal sealed class SpriteAmbientOcclusionDrawingHandle() : DrawingHandleWorld(Texture.White)
+internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.White)
 {
     private DrawingHandleWorld _target = default!;
-    private Matrix3x2 _worldToMask;
+    private Matrix3x2 _worldToTarget;
     private Matrix3x2 _transform;
     private ShaderInstance? _shader;
+    private Color? _tint;
 
-    public void BeginMask(DrawingHandleWorld target, Matrix3x2 worldToMask)
+    public void Begin(DrawingHandleWorld target, Matrix3x2 worldToTarget, Color? tint = null)
     {
         _target = target;
-        _worldToMask = worldToMask;
+        _worldToTarget = worldToTarget;
         _shader = null;
+        _tint = tint;
     }
 
     public override void SetTransform(in Matrix3x2 matrix)
@@ -37,13 +39,23 @@ internal sealed class SpriteAmbientOcclusionDrawingHandle() : DrawingHandleWorld
     public override void DrawTextureRectRegion(Texture texture, Box2 quad, Color? modulate = null,
         UIBox2? subRegion = null)
     {
-        var alpha = modulate?.A ?? 1f;
-        // The sprite renderer encodes its unshaded layers with negative modulation.
-        if (_shader != null || alpha <= 0f)
+        if (_shader != null)
             return;
 
-        _target.SetTransform(_transform * _worldToMask);
-        _target.DrawTextureRectRegion(texture, quad, Color.White.WithAlpha(alpha), subRegion);
+        var color = modulate ?? Color.White;
+        // The sprite renderer encodes unshaded layers with negative modulation.
+        // Recover their color in the reflection capture. Mask passes still skip them.
+        if (color.A < 0f && _tint == null)
+            color = new Color(new Vector4(-1f) - color.RGBA);
+
+        if (color.A <= 0f)
+            return;
+
+        if (_tint is { } tint)
+            color = tint.WithAlpha(tint.A * color.A);
+
+        _target.SetTransform(_transform * _worldToTarget);
+        _target.DrawTextureRectRegion(texture, quad, color, subRegion);
     }
 
     // SpriteSystem.RenderSprite only draws axis-aligned texture quads with a layer transform.

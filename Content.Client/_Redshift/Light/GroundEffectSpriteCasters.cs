@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Content.Client.Interactable.Components;
+using Content.Client.Movement.Systems;
 using Content.Shared.Chat.TypingIndicator;
 using Content.Shared.Conveyor;
 using Content.Shared.Ghost;
@@ -9,6 +11,7 @@ using Content.Shared.SubFloor;
 using Robust.Client.ComponentTrees;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
+using Robust.Shared.Graphics;
 using Robust.Shared.Map;
 using Robust.Shared.Physics;
 using static Robust.Client.GameObjects.SpriteComponent;
@@ -17,24 +20,27 @@ using SpriteDepth = Content.Shared.DrawDepth.DrawDepth;
 namespace Content.Client._Redshift.Light;
 
 /// <summary>
-/// Selects world sprites that can be rendered into the AO mask with their normal layer transforms.
+/// Selects world sprites that can be redrawn with their normal layer transforms.
 /// </summary>
-internal sealed class SpriteAmbientOcclusionCasters(IEntityManager entities) : IDisposable
+internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisposable
 {
     private readonly ContainerSystem _containers = entities.System<ContainerSystem>();
     private readonly SpriteSystem _sprites = entities.System<SpriteSystem>();
     private readonly SpriteTreeSystem _tree = entities.System<SpriteTreeSystem>();
     private readonly SharedTransformSystem _transforms = entities.System<SharedTransformSystem>();
+    private readonly OccluderSystem _occluders = entities.System<OccluderSystem>();
+    private readonly FloorOcclusionSystem _floorOcclusion = entities.System<FloorOcclusionSystem>();
     private readonly List<Caster> _casters = new();
     private readonly List<DisplacementHelper> _displacementHelpers = new();
-    private readonly SpriteAmbientOcclusionDrawingHandle _handle = new();
+    private readonly List<Reflection> _reflections = new();
+    private readonly SpriteLayerDrawingHandle _handle = new();
 
     public bool Collect(MapId map, Box2Rotated bounds)
     {
         _casters.Clear();
         _displacementHelpers.Clear();
         var query = this;
-        _tree.QueryAabb(ref query, static (ref SpriteAmbientOcclusionCasters query, in ComponentTreeEntry<SpriteComponent> entry) =>
+        _tree.QueryAabb(ref query, static (ref GroundEffectSpriteCasters query, in ComponentTreeEntry<SpriteComponent> entry) =>
         {
             query.CollectCaster(entry);
             return true;
@@ -45,38 +51,96 @@ internal sealed class SpriteAmbientOcclusionCasters(IEntityManager entities) : I
 
     public void Draw(DrawingHandleWorld target, Matrix3x2 worldToMask, Angle eyeRotation)
     {
-        _handle.BeginMask(target, worldToMask);
+        _handle.Begin(target, worldToMask, Color.White);
 
-        var helpers = CollectionsMarshal.AsSpan(_displacementHelpers);
-        foreach (var (sprite, transform, helperStart, helperCount) in _casters)
+        foreach (var caster in _casters)
         {
-            var (position, rotation) = _transforms.GetWorldPositionRotation(transform);
-            if (helperCount == 0)
-            {
-                _sprites.RenderSprite(sprite, _handle, eyeRotation, rotation, position);
+            var (position, rotation) = _transforms.GetWorldPositionRotation(caster.Transform);
+            DrawCaster(caster, eyeRotation, rotation, position);
+        }
+    }
+
+    public void DrawReflections(DrawingHandleWorld target, Matrix3x2 worldToTarget, IEye eye,
+        Box2 surfaceBounds, bool checkOcclusion)
+    {
+        _reflections.Clear();
+        var eyeRotation = Matrix3x2.CreateRotation((float) eye.Rotation);
+        var inverseEyeRotation = Matrix3x2.CreateRotation(-(float) eye.Rotation);
+        var flip = Matrix3x2.CreateScale(1f, -0.78f);
+
+        foreach (var caster in _casters)
+        {
+            var (position, rotation) = _transforms.GetWorldPositionRotation(caster.Transform);
+            var bounds = _sprites.CalculateBounds(caster.Sprite, position, rotation, eye.Rotation);
+            var depth = (SpriteDepth) caster.Sprite.Comp.DrawDepth;
+            var footOffset = depth is SpriteDepth.Items or SpriteDepth.SmallObjects ? 0.14f : 0.31f;
+            var pivot = position + Vector2.TransformNormal(new Vector2(0f, -footOffset), inverseEyeRotation);
+            var mirror = Matrix3x2.CreateTranslation(-pivot) * eyeRotation * flip *
+                inverseEyeRotation * Matrix3x2.CreateTranslation(pivot);
+
+            if (!mirror.TransformBox(bounds).Intersects(surfaceBounds))
                 continue;
+
+            // A reflection on the visible side of a wall must not reveal a hidden source sprite.
+            if (checkOcclusion &&
+                !_occluders.InRangeUnoccluded(eye.Position, new MapCoordinates(position, eye.Position.MapId),
+                    OccluderSystem.MaxRaycastRange, ignoreTouching: false))
+                continue;
+
+            _reflections.Add(new Reflection(caster, position, rotation, mirror,
+                Vector2.Transform(position, eyeRotation).Y));
+        }
+
+        _reflections.Sort(static (a, b) =>
+        {
+            var first = a.Caster.Sprite.Comp;
+            var second = b.Caster.Sprite.Comp;
+            var order = first.DrawDepth.CompareTo(second.DrawDepth);
+            if (order != 0)
+                return order;
+
+            order = first.RenderOrder.CompareTo(second.RenderOrder);
+            if (order != 0)
+                return order;
+
+            order = b.ViewY.CompareTo(a.ViewY);
+            return order != 0 ? order : a.Caster.Sprite.Owner.CompareTo(b.Caster.Sprite.Owner);
+        });
+
+        foreach (var reflection in _reflections)
+        {
+            _handle.Begin(target, reflection.Mirror * worldToTarget);
+            DrawCaster(reflection.Caster, eye.Rotation, reflection.Rotation, reflection.Position);
+        }
+    }
+
+    private void DrawCaster(in Caster caster, Angle eyeRotation, Angle rotation, Vector2 position)
+    {
+        if (caster.HelperCount == 0)
+        {
+            _sprites.RenderSprite(caster.Sprite, _handle, eyeRotation, rotation, position);
+            return;
+        }
+
+        var helpers = CollectionsMarshal.AsSpan(_displacementHelpers).Slice(caster.HelperStart, caster.HelperCount);
+        try
+        {
+            // RenderSprite handles parameter uploads before calling the drawing handle.
+            // Treat these helpers as shader draws so the overlay skips them.
+            foreach (var helper in helpers)
+            {
+                helper.Layer.CopyToShaderParameters = null;
+                helper.Layer.Shader = helper.DisplacementShader;
             }
 
-            var spriteHelpers = helpers.Slice(helperStart, helperCount);
-            try
+            _sprites.RenderSprite(caster.Sprite, _handle, eyeRotation, rotation, position);
+        }
+        finally
+        {
+            foreach (var helper in helpers)
             {
-                // RenderSprite handles parameter uploads before calling the drawing handle.
-                // Treat these helpers as shader draws so the mask handle skips them.
-                foreach (var helper in spriteHelpers)
-                {
-                    helper.Layer.CopyToShaderParameters = null;
-                    helper.Layer.Shader = helper.DisplacementShader;
-                }
-
-                _sprites.RenderSprite(sprite, _handle, eyeRotation, rotation, position);
-            }
-            finally
-            {
-                foreach (var helper in spriteHelpers)
-                {
-                    helper.Layer.Shader = null;
-                    helper.Layer.CopyToShaderParameters = helper.Parameters;
-                }
+                helper.Layer.Shader = null;
+                helper.Layer.CopyToShaderParameters = helper.Parameters;
             }
         }
     }
@@ -98,7 +162,7 @@ internal sealed class SpriteAmbientOcclusionCasters(IEntityManager entities) : I
     private bool CastsShadow(in ComponentTreeEntry<SpriteComponent> entry)
     {
         var sprite = entry.Component;
-        if (!sprite.Visible || sprite.Color.A <= 0f || sprite.PostShader != null)
+        if (!sprite.Visible || sprite.Color.A <= 0f)
             return false;
 
         if (!IsCasterDepth((SpriteDepth) sprite.DrawDepth))
@@ -106,6 +170,12 @@ internal sealed class SpriteAmbientOcclusionCasters(IEntityManager entities) : I
 
         var uid = entry.Uid;
         if (IsFloorDetail(uid) || IsTransient(uid) || HasWallOcclusion(uid) || IsConcealed(uid, entry.Transform))
+            return false;
+
+        // The ground passes redraw sprite layers without the hover outline or the waterline fade.
+        // Other post shaders can change the sprite's visibility or shape.
+        if (sprite.PostShader is { } shader && !_floorOcclusion.UsesShader(shader) &&
+            !(entities.TryGetComponent(uid, out InteractionOutlineComponent? outline) && outline.UsesShader(shader)))
             return false;
 
         return HasUsableLayers((uid, sprite));
@@ -192,6 +262,9 @@ internal sealed class SpriteAmbientOcclusionCasters(IEntityManager entities) : I
 
     private readonly record struct Caster(
         Entity<SpriteComponent> Sprite, TransformComponent Transform, int HelperStart, int HelperCount);
+
+    private readonly record struct Reflection(
+        Caster Caster, Vector2 Position, Angle Rotation, Matrix3x2 Mirror, float ViewY);
 
     private readonly record struct DisplacementHelper(
         Layer Layer, CopyToShaderParameters Parameters, ShaderInstance DisplacementShader);

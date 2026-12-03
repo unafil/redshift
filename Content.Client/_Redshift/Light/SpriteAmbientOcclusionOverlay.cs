@@ -32,7 +32,7 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
     [Dependency] private readonly ProfManager _prof = default!;
 
-    private readonly SpriteAmbientOcclusionCasters _casters;
+    private readonly GroundEffectSpriteCasters _casters;
     private readonly SpriteAmbientOcclusionGeometry _geometry;
     private readonly OverlayResourceCache<ViewportResources> _resources = new();
     private readonly Func<IClydeViewport, ViewportResources> _createResources;
@@ -43,7 +43,7 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
     public SpriteAmbientOcclusionOverlay()
     {
         IoCManager.InjectDependencies(this);
-        _casters = new SpriteAmbientOcclusionCasters(_entities);
+        _casters = new GroundEffectSpriteCasters(_entities);
         _geometry = new SpriteAmbientOcclusionGeometry(_entities, _mapManager, _lighting);
         _createResources = _ => new ViewportResources(_prototypes);
         ZIndex = AfterLightTargetOverlay.ContentZIndex + 2;

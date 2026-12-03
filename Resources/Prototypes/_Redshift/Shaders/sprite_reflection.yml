@@ -1,0 +1,9 @@
+- type: shader
+  id: RedshiftSpriteReflectionCapture
+  kind: canvas
+  light_mode: unshaded
+
+- type: shader
+  id: RedshiftSpriteReflectionSurface
+  kind: source
+  path: "/Textures/_Redshift/Shaders/sprite_reflection.swsl"

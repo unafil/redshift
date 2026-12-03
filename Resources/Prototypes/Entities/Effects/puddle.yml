@@ -170,6 +170,7 @@
       state: splat0
     drawdepth: Puddles
     color: "#FFFFFF80"
+  - type: SpriteReflectionSurface # Redshift: Clip reflections to the puddle sprite.
   - type: Physics
     bodyType: Static
   - type: Fixtures

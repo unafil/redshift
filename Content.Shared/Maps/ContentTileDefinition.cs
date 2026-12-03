@@ -35,6 +35,14 @@ namespace Content.Shared.Maps
         public string Name { get; private set; } = "";
         [DataField("sprite")] public ResPath? Sprite { get; private set; }
 
+        // Redshift start
+        /// <summary>
+        /// Draws a still sprite reflection over this tile.
+        /// </summary>
+        [DataField]
+        public bool ReflectSprites { get; private set; }
+        // Redshift end
+
         [DataField("edgeSprites")] public Dictionary<Direction, ResPath> EdgeSprites { get; private set; } = new();
 
         [DataField("edgeSpritePriority")] public int EdgeSpritePriority { get; private set; } = 0;

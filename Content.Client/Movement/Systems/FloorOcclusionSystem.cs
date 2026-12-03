@@ -14,6 +14,9 @@ public sealed class FloorOcclusionSystem : SharedFloorOcclusionSystem
 
     private EntityQuery<SpriteComponent> _spriteQuery;
 
+    // Redshift: Keep sprites eligible for ground effects while the waterline fade is active.
+    internal bool UsesShader(ShaderInstance shader) => _proto.Index(HorizontalCut).Instance() == shader;
+
     public override void Initialize()
     {
         base.Initialize();

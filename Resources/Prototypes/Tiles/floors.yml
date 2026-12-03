@@ -1687,6 +1687,7 @@
   parent: BaseStationTile
   name: tiles-astro-ice
   sprite: /Textures/Tiles/Planet/Snow/ice.png
+  reflectSprites: true # Redshift: Enable reflections on astro-ice.
   friction: 0.05
   mobFriction: 0.05
   mobAcceleration: 0.1
