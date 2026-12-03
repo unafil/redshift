@@ -44,7 +44,7 @@ public abstract partial class SharedPuddleSystem : EntitySystem
 
     private ProtoId<ReagentPrototype>[] _standoutReagents = [];
 
-    public const float DefaultPuddleOpacity = 0.7f;
+    public const float DefaultPuddleOpacity = 0.7f; // Redshift: Baseline opacity for puddle reflection strength.
 
     /// <summary>
     /// The lowest threshold to be considered for puddle sprite states as well as slipperiness of a puddle.
@@ -206,7 +206,7 @@ public abstract partial class SharedPuddleSystem : EntitySystem
             // Could potentially do alpha per-solution but future problem.
 
             color = solution.GetColorWithout(_prototypeManager, _standoutReagents);
-            color = color.WithAlpha(DefaultPuddleOpacity);
+            color = color.WithAlpha(DefaultPuddleOpacity); // Redshift: Share the opacity baseline with the reflection pass.
 
             foreach (var standout in _standoutReagents)
             {

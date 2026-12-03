@@ -19,6 +19,7 @@ namespace Content.Client.Interactable.Components
         private ShaderInstance? _shader;
         private int _lastRenderScale;
 
+        // Redshift: Keep sprites eligible for ground effects while the hover outline is active.
         internal bool UsesShader(ShaderInstance shader) => _shader == shader;
 
         public void OnMouseEnter(EntityUid uid, bool inInteractionRange, int renderScale)

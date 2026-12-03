@@ -17,8 +17,8 @@
     drawdepth: BelowFloor
     layers:
       - state: shoreline_water
-  - type: SpriteReflectionSurface
-    animatedWater: true
+  - type: SpriteReflectionSurface # Redshift: Draw reflections over the water surface.
+    animatedWater: true # Redshift: Sync reflection distortion with the water animation.
   - type: SolutionContainerManager
     solutions:
       pool:
