@@ -170,6 +170,7 @@
       state: splat0
     drawdepth: Puddles
     color: "#FFFFFF80"
+  - type: SpriteReflectionSurface
   - type: Physics
     bodyType: Static
   - type: Fixtures

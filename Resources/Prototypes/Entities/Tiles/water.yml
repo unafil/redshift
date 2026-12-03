@@ -17,6 +17,8 @@
     drawdepth: BelowFloor
     layers:
       - state: shoreline_water
+  - type: SpriteReflectionSurface
+    animatedWater: true
   - type: SolutionContainerManager
     solutions:
       pool:
