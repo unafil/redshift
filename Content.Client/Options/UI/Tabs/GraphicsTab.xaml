@@ -17,6 +17,8 @@
                 <CheckBox Name="AmbientOcclusionCheckBox" Text="{Loc 'ui-options-ambient-occlusion'}" />
                 <CheckBox Name="SpriteAmbientOcclusionCheckBox"
                           Text="{Loc 'ui-options-redshift-sprite-ambient-occlusion'}" /> <!-- Redshift -->
+                <CheckBox Name="AmbientDustCheckBox" Text="{Loc 'ui-options-redshift-ambient-dust'}" /> <!-- Redshift -->
+                <CheckBox Name="LightBloomCheckBox" Text="{Loc 'ui-options-redshift-light-bloom'}" /> <!-- Redshift -->
 
                 <!-- Interface -->
                 <Label Text="{Loc 'ui-options-interface-label'}" StyleClasses="LabelKeyText"/>

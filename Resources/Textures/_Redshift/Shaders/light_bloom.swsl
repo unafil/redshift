@@ -1,0 +1,22 @@
+light_mode unshaded;
+blend_mode add;
+
+uniform sampler2D sceneLight;
+
+void fragment()
+{
+    highp vec2 offset = (UV2 - vec2(0.5)) * 2.0;
+    highp float distance = length(offset);
+    highp float core = 1.0 - smoothstep(0.00, 0.42, distance);
+    highp float halo = 1.0 - smoothstep(0.08, 1.0, distance);
+
+    // Sample Clyde's light buffer so the fringe fades across the same shadows as its fixture.
+    highp vec3 lit = texture2D(sceneLight, FRAGCOORD.xy * SCREEN_PIXEL_SIZE).rgb;
+    highp float level = max(lit.r, max(lit.g, lit.b));
+    highp float exposure = smoothstep(0.15, 0.65, level);
+    highp float alpha = exposure * (core * 0.73 + halo * halo * 0.39);
+    if (alpha < 0.001)
+        discard;
+
+    COLOR = vec4(1.0, 1.0, 1.0, alpha);
+}

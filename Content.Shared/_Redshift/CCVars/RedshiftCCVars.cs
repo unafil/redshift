@@ -5,6 +5,12 @@ namespace Content.Shared._Redshift.CCVars;
 [CVarDefs]
 public static class RedshiftCCVars
 {
+    public static readonly CVarDef<bool> AmbientDust =
+        CVarDef.Create("display.ambient_dust", true, CVar.CLIENTONLY | CVar.ARCHIVE);
+
+    public static readonly CVarDef<bool> LightBloom =
+        CVarDef.Create("display.light_bloom", true, CVar.CLIENTONLY | CVar.ARCHIVE);
+
     /// <summary>
     /// Enables contact shadows from world sprites.
     /// </summary>

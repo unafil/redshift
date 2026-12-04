@@ -1,0 +1,9 @@
+- type: shader
+  id: RedshiftAmbientDust
+  kind: source
+  path: /Textures/_Redshift/Shaders/ambient_dust.swsl
+
+- type: shader
+  id: RedshiftLightBloom
+  kind: source
+  path: /Textures/_Redshift/Shaders/light_bloom.swsl
