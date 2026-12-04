@@ -5,8 +5,6 @@
   description: A little bit of nature contained in a pot.
   abstract: true
   components:
-  - type: SpriteReflectionPivot # Redshift - Meet the base of the raised pot sprite.
-    footOffset: 0.17
   - type: SpriteFade
   - type: Transform
     noRot: true

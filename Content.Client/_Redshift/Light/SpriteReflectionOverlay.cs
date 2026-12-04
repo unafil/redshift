@@ -29,6 +29,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
     [Dependency] private readonly ILightManager _lighting = default!;
     [Dependency] private readonly IMapManager _mapManager = default!;
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
+    [Dependency] private readonly SpriteReflectionContacts _contacts = default!;
 
     private readonly SharedMapSystem _maps;
     private readonly SpriteSystem _sprites;
@@ -97,7 +98,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
                     return;
 
                 world.UseShader(_capture ??= _prototypes.Index(CaptureShader).Instance());
-                _casters.DrawReflections(world, worldToTarget, eye, bounds.Enlarged(0.10f), checkOcclusion);
+                _casters.DrawReflections(world, worldToTarget, eye, bounds.Enlarged(0.10f), _contacts, checkOcclusion);
             }, new Color(0f, 0f, 0f, 0f));
 
             var shader = resources.Surface;

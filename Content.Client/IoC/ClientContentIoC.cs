@@ -1,3 +1,4 @@
+using Content.Client._Redshift.Light; // Redshift - Reflection contact cache.
 using Content.Client.Administration.Managers;
 using Content.Client.Changelog;
 using Content.Client.Chat.Managers;
@@ -43,6 +44,7 @@ namespace Content.Client.IoC
             collection.Register<IScreenshotHook, ScreenshotHook>();
             collection.Register<FullscreenHook, FullscreenHook>();
             collection.Register<IClickMapManager, ClickMapManager>();
+            collection.Register<SpriteReflectionContacts>(); // Redshift - Cache contacts as sprite resources load.
             collection.Register<IClientAdminManager, ClientAdminManager>();
             collection.Register<ISharedAdminManager, ClientAdminManager>();
             collection.Register<EuiManager, EuiManager>();

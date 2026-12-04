@@ -14,6 +14,10 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
     private ShaderInstance? _shader;
     private Color? _tint;
     private bool _emissiveOnly;
+    private bool _recording;
+    private readonly List<LayerDraw> _recorded = new();
+
+    private readonly record struct LayerDraw(Texture Texture, Box2 Quad, Color Color, UIBox2? SubRegion, Matrix3x2 Transform);
 
     public void Begin(DrawingHandleWorld target, Matrix3x2 worldToTarget, Color? tint = null, bool emissiveOnly = false)
     {
@@ -22,7 +26,42 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
         _shader = null;
         _tint = tint;
         _emissiveOnly = emissiveOnly;
+        _recording = false;
     }
+
+    public void BeginReflection(DrawingHandleWorld target)
+    {
+        Begin(target, Matrix3x2.Identity);
+        _recording = true;
+    }
+
+    public float GetLowestContact(SpriteReflectionContacts contacts, Matrix3x2 worldToView, float fallback)
+    {
+        var lowest = float.PositiveInfinity;
+        foreach (var draw in _recorded)
+        {
+            if (draw.SubRegion != null || !contacts.TryGetBounds(draw.Texture, out var bounds))
+                continue;
+
+            var quad = draw.Quad;
+            var opaque = new Box2(quad.BottomLeft + bounds.BottomLeft * quad.Size,
+                quad.BottomLeft + bounds.TopRight * quad.Size);
+            lowest = Math.Min(lowest, (draw.Transform * worldToView).TransformBox(opaque).Bottom);
+        }
+
+        return float.IsPositiveInfinity(lowest) ? fallback : lowest;
+    }
+
+    public void DrawReflection(Matrix3x2 worldToTarget)
+    {
+        foreach (var draw in _recorded)
+        {
+            _target.SetTransform(draw.Transform * worldToTarget);
+            _target.DrawTextureRectRegion(draw.Texture, draw.Quad, draw.Color, draw.SubRegion);
+        }
+    }
+
+    public void ClearReflection() => _recorded.Clear();
 
     public override void SetTransform(in Matrix3x2 matrix)
     {
@@ -60,6 +99,12 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
 
         if (_tint is { } tint)
             color = _emissiveOnly ? color * tint : tint.WithAlpha(tint.A * color.A);
+
+        if (_recording)
+        {
+            _recorded.Add(new LayerDraw(texture, quad, color, subRegion, _transform));
+            return;
+        }
 
         _target.SetTransform(_transform * _worldToTarget);
         _target.DrawTextureRectRegion(texture, quad, color, subRegion);
