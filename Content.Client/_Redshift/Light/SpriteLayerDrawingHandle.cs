@@ -6,7 +6,7 @@ namespace Content.Client._Redshift.Light;
 /// <summary>
 /// Routes ordinary sprite layers through the shader and transform of an overlay pass.
 /// </summary>
-internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.White)
+internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = null) : DrawingHandleWorld(Texture.White)
 {
     private DrawingHandleWorld _target = default!;
     private Matrix3x2 _worldToTarget;
@@ -38,10 +38,12 @@ internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.Wh
 
     public override ShaderInstance? GetShader() => _shader;
 
+    public bool CanDrawWithShader(ShaderInstance? shader) => shader == null || shader == defaultShader;
+
     public override void DrawTextureRectRegion(Texture texture, Box2 quad, Color? modulate = null,
         UIBox2? subRegion = null)
     {
-        if (_shader != null)
+        if (!CanDrawWithShader(_shader))
             return;
 
         var color = modulate ?? Color.White;

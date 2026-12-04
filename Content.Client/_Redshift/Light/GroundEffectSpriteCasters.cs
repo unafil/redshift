@@ -15,6 +15,7 @@ using Robust.Client.Graphics;
 using Robust.Shared.Graphics;
 using Robust.Shared.Map;
 using Robust.Shared.Physics;
+using Robust.Shared.Prototypes;
 using static Robust.Client.GameObjects.SpriteComponent;
 using SpriteDepth = Content.Shared.DrawDepth.DrawDepth;
 
@@ -23,8 +24,10 @@ namespace Content.Client._Redshift.Light;
 /// <summary>
 /// Selects world sprites that can be redrawn with their normal layer transforms.
 /// </summary>
-internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisposable
+internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IPrototypeManager prototypes) : IDisposable
 {
+    private static readonly ProtoId<ShaderPrototype> Shaded = "shaded";
+
     private readonly ContainerSystem _containers = entities.System<ContainerSystem>();
     private readonly SpriteSystem _sprites = entities.System<SpriteSystem>();
     private readonly SpriteTreeSystem _tree = entities.System<SpriteTreeSystem>();
@@ -35,7 +38,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
     private readonly List<Caster> _casters = new();
     private readonly List<DisplacementHelper> _displacementHelpers = new();
     private readonly List<Reflection> _reflections = new();
-    private readonly SpriteLayerDrawingHandle _handle = new();
+    private readonly SpriteLayerDrawingHandle _handle = new(prototypes.Index(Shaded).Instance());
 
     public bool Collect(MapId map, Box2Rotated bounds)
     {
@@ -225,7 +228,8 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
                 continue;
             }
 
-            if (layer.Shader != null)
+            // Powered visualizers can explicitly assign the stock "shaded" shader to ordinary layers.
+            if (!_handle.CanDrawWithShader(layer.Shader))
             {
                 // Skip clothing stencils and displaced layers while keeping the ordinary body silhouette.
                 if (layer.ShaderPrototype?.Id is "StencilClear" or "StencilMask" or "StencilDraw" or "StencilEqualDraw" or "DisplacedDraw")

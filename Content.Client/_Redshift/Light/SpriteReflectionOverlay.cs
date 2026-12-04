@@ -58,7 +58,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
         _transforms = _entities.System<SharedTransformSystem>();
         _turfs = _entities.System<TurfSystem>();
         _surfaces = _entities.GetEntityQuery<SpriteReflectionSurfaceComponent>();
-        _casters = new GroundEffectSpriteCasters(_entities);
+        _casters = new GroundEffectSpriteCasters(_entities, _prototypes);
         _createResources = _ => new ViewportResources(_prototypes.Index(SurfaceShader).InstanceUnique());
         ZIndex = (int) SpriteDepth.Puddles + 1;
     }
