@@ -1,7 +1,5 @@
 using System.Numerics;
 using Content.Client.Graphics;
-using Robust.Client.ComponentTrees;
-using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
 using Robust.Shared.Enums;
 using Robust.Shared.Map.Components;
@@ -13,7 +11,6 @@ namespace Content.Client._Redshift.Light;
 internal sealed class AmbientLightingOverlay : Overlay
 {
     private static readonly ProtoId<ShaderPrototype> DustShader = "RedshiftAmbientDust";
-    private static readonly ProtoId<ShaderPrototype> BloomShader = "RedshiftLightBloom";
 
     [Dependency] private readonly IEntityManager _entities = default!;
     [Dependency] private readonly ILightManager _lighting = default!;
@@ -21,8 +18,7 @@ internal sealed class AmbientLightingOverlay : Overlay
     [Dependency] private readonly IGameTiming _timing = default!;
 
     private readonly SharedTransformSystem _transforms;
-    private readonly LightTreeSystem _lights;
-    private readonly List<Entity<PointLightComponent, TransformComponent>> _visibleLights = new();
+    private readonly LightBloom _bloom;
     private readonly OverlayResourceCache<ViewportResources> _resources = new();
     private readonly Func<IClydeViewport, ViewportResources> _createResources;
 
@@ -34,9 +30,9 @@ internal sealed class AmbientLightingOverlay : Overlay
     {
         IoCManager.InjectDependencies(this);
         _transforms = _entities.System<SharedTransformSystem>();
-        _lights = _entities.System<LightTreeSystem>();
+        _bloom = new LightBloom(_entities, _prototypes);
         _createResources = _ => new ViewportResources(new RoomDust(_entities),
-            _prototypes.Index(DustShader).InstanceUnique(), _prototypes.Index(BloomShader).InstanceUnique());
+            _prototypes.Index(DustShader).InstanceUnique());
         ZIndex = 5;
     }
 
@@ -57,7 +53,7 @@ internal sealed class AmbientLightingOverlay : Overlay
                 DrawDust(args, resources);
 
             if (BloomEnabled)
-                DrawBloom(args, resources.Bloom);
+                _bloom.Draw(args);
         }
         finally
         {
@@ -73,7 +69,7 @@ internal sealed class AmbientLightingOverlay : Overlay
             !Matrix3x2.Invert(viewport.RenderTarget.GetWorldToLocalMatrix(eye, viewport.RenderScale), out var targetToWorld))
             return;
 
-        var rooms = resources.Rooms.GetRooms(args.MapId, args.WorldAABB, _timing.RealTime);
+        var rooms = resources.Rooms.GetRooms(args.MapId, args.WorldAABB, _timing.CurTime);
         if (rooms.Count == 0)
             return;
 
@@ -102,46 +98,17 @@ internal sealed class AmbientLightingOverlay : Overlay
         }
     }
 
-    private void DrawBloom(in OverlayDrawArgs args, ShaderInstance shader)
-    {
-        _visibleLights.Clear();
-        _lights.QueryAabb(_visibleLights, args.MapId, args.WorldBounds);
-        if (_visibleLights.Count == 0)
-            return;
-
-        shader.SetParameter("sceneLight", args.Viewport.LightRenderTarget.Texture);
-        var world = args.WorldHandle;
-        world.SetTransform(Matrix3x2.Identity);
-        world.UseShader(shader);
-        foreach (var (_, light, transform) in _visibleLights)
-        {
-            if (!transform.Anchored || !light.Enabled || light.ContainerOccluded || light.Energy < 0.45f || light.Radius < 1.2f)
-                continue;
-
-            var position = Vector2.Transform(light.Offset, _transforms.GetWorldMatrix(transform));
-            var radius = new Vector2(Math.Clamp(light.Radius * 0.20f + 0.12f, 0.28f, 0.98f));
-            var strength = Math.Clamp(light.Energy * 0.095f, 0.045f, 0.27f);
-            var color = light.Color;
-            world.DrawRect(new Box2(position - radius, position + radius), color.WithAlpha(strength));
-        }
-    }
-
     protected override void DisposeBehavior()
     {
         _resources.Dispose();
+        _bloom.Dispose();
         base.DisposeBehavior();
     }
 
-    private sealed class ViewportResources(RoomDust rooms, ShaderInstance dust, ShaderInstance bloom) : IDisposable
+    private sealed class ViewportResources(RoomDust rooms, ShaderInstance dust) : IDisposable
     {
         public readonly RoomDust Rooms = rooms;
         public readonly ShaderInstance Dust = dust;
-        public readonly ShaderInstance Bloom = bloom;
-
-        public void Dispose()
-        {
-            Dust.Dispose();
-            Bloom.Dispose();
-        }
+        public void Dispose() => Dust.Dispose();
     }
 }

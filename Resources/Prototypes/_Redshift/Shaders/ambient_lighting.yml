@@ -7,3 +7,13 @@
   id: RedshiftLightBloom
   kind: source
   path: /Textures/_Redshift/Shaders/light_bloom.swsl
+
+- type: shader
+  id: RedshiftBloomCapture
+  kind: canvas
+  light_mode: unshaded
+
+- type: shader
+  id: RedshiftBloomBlur
+  kind: source
+  path: /Textures/_Redshift/Shaders/light_bloom_horizontal.swsl

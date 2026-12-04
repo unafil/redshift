@@ -13,13 +13,15 @@ internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.Wh
     private Matrix3x2 _transform;
     private ShaderInstance? _shader;
     private Color? _tint;
+    private bool _emissiveOnly;
 
-    public void Begin(DrawingHandleWorld target, Matrix3x2 worldToTarget, Color? tint = null)
+    public void Begin(DrawingHandleWorld target, Matrix3x2 worldToTarget, Color? tint = null, bool emissiveOnly = false)
     {
         _target = target;
         _worldToTarget = worldToTarget;
         _shader = null;
         _tint = tint;
+        _emissiveOnly = emissiveOnly;
     }
 
     public override void SetTransform(in Matrix3x2 matrix)
@@ -43,16 +45,19 @@ internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.Wh
             return;
 
         var color = modulate ?? Color.White;
+        if (_emissiveOnly && color.A >= 0f)
+            return;
+
         // The sprite renderer encodes unshaded layers with negative modulation.
-        // Recover their color in the reflection capture. Mask passes still skip them.
-        if (color.A < 0f && _tint == null)
+        // Recover their color for reflection and emission captures. Surface masks skip them.
+        if (color.A < 0f && (_tint == null || _emissiveOnly))
             color = new Color(new Vector4(-1f) - color.RGBA);
 
         if (color.A <= 0f)
             return;
 
         if (_tint is { } tint)
-            color = tint.WithAlpha(tint.A * color.A);
+            color = _emissiveOnly ? color * tint : tint.WithAlpha(tint.A * color.A);
 
         _target.SetTransform(_transform * _worldToTarget);
         _target.DrawTextureRectRegion(texture, quad, color, subRegion);

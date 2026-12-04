@@ -28,17 +28,17 @@ void fragment()
 {
     highp vec3 lit = texture2D(sceneLight, FRAGCOORD.xy * SCREEN_PIXEL_SIZE).rgb;
     highp float level = max(lit.r, max(lit.g, lit.b));
-    highp float exposure = smoothstep(0.20, 0.82, level);
+    highp float exposure = smoothstep(0.30, 0.95, level);
     if (exposure <= 0.0)
         discard;
 
     highp vec2 world = worldOrigin + worldDx * FRAGCOORD.x + worldDy * FRAGCOORD.y;
-    highp float small = dustMotes(world, 2.55, 0.10, 0.030);
-    highp float large = dustMotes(world + vec2(15.0, 23.0), 1.36, 0.17, 0.054);
+    highp float small = dustMotes(world, 1.72, 0.10, 0.021);
+    highp float large = dustMotes(world + vec2(15.0, 23.0), 0.84, 0.17, 0.032);
     highp float drift = 0.5 + 0.5 * sin(world.x * 0.77 + world.y * 1.11 + TIME * 0.12);
-    highp float haze = drift * drift * 0.034 * MODULATE.a;
-    highp float alpha = (small * 0.28 + large * 0.58 + haze) * exposure * (0.35 + 0.65 * MODULATE.a);
+    highp float haze = drift * drift * 0.004 * MODULATE.a;
+    highp float alpha = (small * 0.087 + large * 0.15 + haze) * exposure * (0.20 + 0.80 * MODULATE.a);
     highp vec3 tint = mix(vec3(0.79, 0.83, 0.86), lit / max(level, 0.01), 0.48);
     MODULATE = vec4(1.0);
-    COLOR = vec4(tint, min(alpha, 0.72));
+    COLOR = vec4(tint, alpha);
 }
