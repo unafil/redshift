@@ -8,6 +8,8 @@
     snap:
     - Window
   components:
+  - type: SpriteReflectionSurface # Redshift - Confine pane reflections to the window sprite.
+    glass: true
   - type: Anchorable
     flags:
     - Anchorable
@@ -136,6 +138,8 @@
     snap:
     - Window
   components:
+  - type: SpriteReflectionSurface # Redshift - Use the pane material on directional glass.
+    glass: true
   - type: WallMount
     arc: 360 # interact despite grilles
   - type: Tag

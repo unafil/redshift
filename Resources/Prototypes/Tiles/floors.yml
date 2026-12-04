@@ -1068,6 +1068,7 @@
 
 - type: tile
   id: FloorGlass
+  glassReflection: true # Redshift - Reflect nearby sprites in glass flooring.
   parent: BaseStationTile
   name: tiles-glass-floor
   sprite: /Textures/_DV/Tiles/glass.png # DeltaV - Resprite Tile
@@ -1083,6 +1084,7 @@
 
 - type: tile
   id: FloorRGlass
+  glassReflection: true # Redshift - Reflect nearby sprites in reinforced glass flooring.
   parent: BaseStationTile
   name: tiles-reinforced-glass-floor
   sprite: /Textures/_DV/Tiles/rglass.png # DeltaV - Resprite Tile

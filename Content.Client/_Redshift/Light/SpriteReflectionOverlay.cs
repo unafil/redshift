@@ -22,6 +22,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
     private static readonly ProtoId<ShaderPrototype> SurfaceShader = "RedshiftSpriteReflectionSurface";
     private static readonly Color Ice = new(0f, 0f, 0f);
     private static readonly Color Puddle = new(0f, 1f, 0f);
+    private static readonly Color Glass = new(0f, 0f, 1f);
 
     [Dependency] private readonly IClyde _clyde = default!;
     [Dependency] private readonly IEntityManager _entities = default!;
@@ -42,8 +43,8 @@ internal sealed class SpriteReflectionOverlay : Overlay
     private ShaderInstance? _capture;
 
     private List<Entity<MapGridComponent>> _grids = new();
-    private readonly List<IceRun> _ice = new();
-    private readonly List<LiquidSurface> _liquids = new();
+    private readonly List<TileSurface> _tiles = new();
+    private readonly List<SpriteSurface> _spriteSurfaces = new();
     private Box2? _surfaceBounds;
 
     public override OverlaySpace Space => OverlaySpace.WorldSpaceEntities;
@@ -106,16 +107,16 @@ internal sealed class SpriteReflectionOverlay : Overlay
             shader.SetParameter("spritePixel", eye.Scale * viewport.RenderScale / (Vector2) size);
             world.UseShader(shader);
 
-            foreach (var ice in _ice)
+            foreach (var tile in _tiles)
             {
-                world.SetTransform(ice.GridTransform);
-                world.DrawRect(ice.Bounds, Ice);
+                world.SetTransform(tile.GridTransform);
+                world.DrawRect(tile.Bounds, tile.Material);
             }
 
-            foreach (var liquid in _liquids)
+            foreach (var surface in _spriteSurfaces)
             {
-                _surfaceHandle.Begin(world, Matrix3x2.Identity, liquid.Material);
-                _sprites.RenderSprite(liquid.Sprite, _surfaceHandle, eye.Rotation, liquid.Rotation, liquid.Position);
+                _surfaceHandle.Begin(world, Matrix3x2.Identity, surface.Material);
+                _sprites.RenderSprite(surface.Sprite, _surfaceHandle, eye.Rotation, surface.Rotation, surface.Position);
             }
         }
         finally
@@ -127,8 +128,8 @@ internal sealed class SpriteReflectionOverlay : Overlay
 
     private void CollectSurfaces(in OverlayDrawArgs args, IEye eye)
     {
-        _ice.Clear();
-        _liquids.Clear();
+        _tiles.Clear();
+        _spriteSurfaces.Clear();
         _surfaceBounds = null;
         _grids.Clear();
         _mapManager.FindGridsIntersecting(args.MapId, args.WorldAABB, ref _grids, approx: false, includeMap: true);
@@ -138,50 +139,61 @@ internal sealed class SpriteReflectionOverlay : Overlay
             var tiles = _maps.GetTilesEnumerator(uid, grid, args.WorldAABB);
             Vector2i? start = null;
             Vector2i last = default;
+            Color material = default;
             while (tiles.MoveNext(out var tile))
             {
-                if (!_turfs.GetContentTileDefinition(tile).ReflectSprites)
+                var definition = _turfs.GetContentTileDefinition(tile);
+                if (!definition.ReflectSprites && !definition.GlassReflection)
                     continue;
 
+                var nextMaterial = definition.GlassReflection ? Glass : Ice;
                 var indices = tile.GridIndices;
-                if (start is { } first && (indices.X != last.X || indices.Y != last.Y + 1))
+                if (start is { } first && (indices.X != last.X || indices.Y != last.Y + 1 || material != nextMaterial))
                 {
-                    AddIceRun(first, last, grid.TileSize, transform);
+                    AddTileRun(first, last, grid.TileSize, transform, material);
                     start = null;
                 }
 
                 start ??= indices;
                 last = indices;
+                material = nextMaterial;
             }
 
             if (start is { } remaining)
-                AddIceRun(remaining, last, grid.TileSize, transform);
+                AddTileRun(remaining, last, grid.TileSize, transform, material);
         }
 
         var query = (Overlay: this, EyeRotation: eye.Rotation);
         _spriteTree.QueryAabb(ref query,
             static (ref (SpriteReflectionOverlay Overlay, Angle EyeRotation) state, in ComponentTreeEntry<SpriteComponent> entry) =>
             {
-                state.Overlay.AddLiquid(entry, state.EyeRotation);
+                state.Overlay.AddSpriteSurface(entry, state.EyeRotation);
                 return true;
             }, args.MapId, args.WorldBounds);
     }
 
-    private void AddIceRun(Vector2i first, Vector2i last, float tileSize, Matrix3x2 transform)
+    private void AddTileRun(Vector2i first, Vector2i last, float tileSize, Matrix3x2 transform, Color material)
     {
         var bounds = new Box2(first * tileSize, (last + Vector2i.One) * tileSize);
-        _ice.Add(new IceRun(transform, bounds));
+        _tiles.Add(new TileSurface(transform, bounds, material));
         ExpandSurfaceBounds(transform.TransformBox(bounds));
     }
 
-    private void AddLiquid(in ComponentTreeEntry<SpriteComponent> entry, Angle eyeRotation)
+    private void AddSpriteSurface(in ComponentTreeEntry<SpriteComponent> entry, Angle eyeRotation)
     {
         if (!entry.Component.Visible || entry.Component.Color.A <= 0f || !_surfaces.TryComp(entry.Uid, out var surface))
             return;
 
         var sprite = new Entity<SpriteComponent>(entry.Uid, entry.Component);
         Color material;
-        if (surface.AnimatedWater)
+        if (surface.Glass)
+        {
+            if (!entry.Transform.Anchored)
+                return;
+
+            material = Glass.WithAlpha(entry.Component.Color.A);
+        }
+        else if (surface.AnimatedWater)
         {
             var frame = _sprites.TryGetLayer((entry.Uid, entry.Component), 0, out var layer, logMissing: false)
                 ? layer.AnimationFrame
@@ -200,7 +212,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
         }
 
         var (position, rotation) = _transforms.GetWorldPositionRotation(entry.Transform);
-        _liquids.Add(new LiquidSurface(sprite, position, rotation, material));
+        _spriteSurfaces.Add(new SpriteSurface(sprite, position, rotation, material));
         ExpandSurfaceBounds(_sprites.CalculateBounds(sprite, position, rotation, eyeRotation).CalcBoundingBox());
     }
 
@@ -217,8 +229,8 @@ internal sealed class SpriteReflectionOverlay : Overlay
         base.DisposeBehavior();
     }
 
-    private readonly record struct IceRun(Matrix3x2 GridTransform, Box2 Bounds);
-    private readonly record struct LiquidSurface(
+    private readonly record struct TileSurface(Matrix3x2 GridTransform, Box2 Bounds, Color Material);
+    private readonly record struct SpriteSurface(
         Entity<SpriteComponent> Sprite, Vector2 Position, Angle Rotation, Color Material);
 
     private sealed class ViewportResources(ShaderInstance surface) : IDisposable
