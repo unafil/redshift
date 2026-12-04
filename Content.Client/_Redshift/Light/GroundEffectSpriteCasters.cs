@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Content.Client.Interactable.Components;
 using Content.Client.Movement.Systems;
+using Content.Shared._Redshift.Light;
 using Content.Shared.Chat.TypingIndicator;
 using Content.Shared.Conveyor;
 using Content.Shared.Ghost;
@@ -30,6 +31,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
     private readonly SharedTransformSystem _transforms = entities.System<SharedTransformSystem>();
     private readonly OccluderSystem _occluders = entities.System<OccluderSystem>();
     private readonly FloorOcclusionSystem _floorOcclusion = entities.System<FloorOcclusionSystem>();
+    private readonly EntityQuery<SpriteReflectionPivotComponent> _pivotQuery = entities.GetEntityQuery<SpriteReflectionPivotComponent>();
     private readonly List<Caster> _casters = new();
     private readonly List<DisplacementHelper> _displacementHelpers = new();
     private readonly List<Reflection> _reflections = new();
@@ -73,7 +75,9 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
             var (position, rotation) = _transforms.GetWorldPositionRotation(caster.Transform);
             var bounds = _sprites.CalculateBounds(caster.Sprite, position, rotation, eye.Rotation);
             var depth = (SpriteDepth) caster.Sprite.Comp.DrawDepth;
-            var footOffset = depth is SpriteDepth.Items or SpriteDepth.SmallObjects ? 0.14f : 0.31f;
+            var footOffset = _pivotQuery.TryComp(caster.Sprite.Owner, out var anchor)
+                ? anchor.FootOffset
+                : depth is SpriteDepth.Items or SpriteDepth.SmallObjects ? 0.14f : 0.31f;
             var pivot = position + Vector2.TransformNormal(new Vector2(0f, -footOffset), inverseEyeRotation);
             var mirror = Matrix3x2.CreateTranslation(-pivot) * eyeRotation * flip *
                 inverseEyeRotation * Matrix3x2.CreateTranslation(pivot);

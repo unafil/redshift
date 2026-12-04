@@ -5,6 +5,8 @@
   placement:
     mode: SnapgridCenter
   components:
+  - type: SpriteReflectionPivot # Redshift - Reflect the housing from where it meets the floor.
+    footOffset: 0.39
   - type: Animateable
   - type: MeleeSound
     soundGroups:
