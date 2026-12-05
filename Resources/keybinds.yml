@@ -260,6 +260,16 @@ binds:
 - function: OpenCraftingMenu
   type: State
   key: G
+- function: RedshiftMeleeGuard
+  type: State
+  key: Space
+- function: RedshiftMeleeDodge
+  type: State
+  key: C
+  mod1: Alt
+- function: RedshiftMeleeCycleMode
+  type: State
+  key: Insert
 - function: OpenGuidebook
   type: State
   key: NumpadNum0

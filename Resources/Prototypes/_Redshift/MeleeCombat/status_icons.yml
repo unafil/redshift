@@ -1,0 +1,24 @@
+# Melee states shown over a fighter's head, so both sides read the opening.
+- type: redshiftMeleeIcon
+  id: RedshiftMeleeIconExposed
+  priority: 3
+  locationPreference: Left
+  icon:
+    sprite: /Textures/_Redshift/MeleeCombat/status_icons.rsi
+    state: exposed
+
+- type: redshiftMeleeIcon
+  id: RedshiftMeleeIconVulnerable
+  priority: 3
+  locationPreference: Left
+  icon:
+    sprite: /Textures/_Redshift/MeleeCombat/status_icons.rsi
+    state: vulnerable
+
+- type: redshiftMeleeIcon
+  id: RedshiftMeleeIconRiposte
+  priority: 3
+  locationPreference: Left
+  icon:
+    sprite: /Textures/_Redshift/MeleeCombat/status_icons.rsi
+    state: riposte

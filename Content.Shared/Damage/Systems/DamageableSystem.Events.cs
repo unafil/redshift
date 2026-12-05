@@ -228,7 +228,8 @@ public record struct BeforePartDamageChangedEvent(
     bool CanEvade = false,
     float PartMultiplier = 1.00f,
     bool Evaded = false,
-    bool Cancelled = false);
+    bool Cancelled = false,
+    float ArmorPenetration = 0f);
 
 /// <summary>
 ///     Raised on an entity when damage is about to be dealt,
@@ -237,7 +238,7 @@ public record struct BeforePartDamageChangedEvent(
 ///
 ///     For example, armor.
 /// </summary>
-public sealed class DamageModifyEvent(DamageSpecifier damage, EntityUid? origin = null, TargetBodyPart? targetPart = null) // Shitmed
+public sealed class DamageModifyEvent(DamageSpecifier damage, EntityUid? origin = null, TargetBodyPart? targetPart = null, float armorPenetration = 0f) // Shitmed
     : EntityEventArgs, IInventoryRelayEvent
 {
     /// <inheritdoc/>
@@ -257,6 +258,7 @@ public sealed class DamageModifyEvent(DamageSpecifier damage, EntityUid? origin 
     /// </summary>
     public DamageSpecifier Damage = damage;
     public readonly TargetBodyPart? TargetPart = targetPart; // Shitmed Change
+    public readonly float ArmorPenetration = armorPenetration;
 
     /// <summary>
     ///     Contains the entity which caused the damage, if any was responsible.

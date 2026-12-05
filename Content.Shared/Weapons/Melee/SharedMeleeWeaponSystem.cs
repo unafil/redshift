@@ -1,3 +1,4 @@
+using Content.Shared._Redshift.MeleeCombat;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Numerics;
@@ -71,6 +72,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
     // ES START
     [Dependency] private readonly SharedESScreenshakeSystem _shake = default!;
     // ES END
+
+    [Dependency] private readonly RedshiftMeleeCombatSystem _redshiftMelee = default!;
 
     private const int AttackMask = (int) (CollisionGroup.MobMask | CollisionGroup.Opaque);
 
@@ -366,6 +369,13 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
         return AttemptAttack(user, weaponUid, weapon, new LightAttackEvent(GetNetEntity(target), GetNetEntity(weaponUid), GetNetCoordinates(targetXform.Coordinates)), null);
     }
 
+    public bool AttemptHeavyAttack(EntityUid user, EntityUid weaponUid, MeleeWeaponComponent weapon,
+        List<EntityUid> targets, EntityCoordinates coordinates)
+    {
+        var attack = new HeavyAttackEvent(GetNetEntity(weaponUid), GetNetEntityList(targets), GetNetCoordinates(coordinates));
+        return AttemptAttack(user, weaponUid, weapon, attack, null);
+    }
+
     public bool AttemptDisarmAttack(EntityUid user, EntityUid weaponUid, MeleeWeaponComponent weapon, EntityUid target)
     {
         if (!TryComp(target, out TransformComponent? targetXform))
@@ -422,6 +432,9 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
                 break;
         }
 
+        if (!_redshiftMelee.CanSwing(user, weaponUid, attack, session != null))
+            return false;
+
         // Windup time checked elsewhere.
         var fireRate = TimeSpan.FromSeconds(1f / GetAttackRate(weaponUid, user, weapon));
         var swings = 0;
@@ -439,7 +452,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
         DirtyField(weaponUid, weapon, nameof(MeleeWeaponComponent.NextAttack));
 
         // Do this AFTER attack so it doesn't spam every tick
-        var ev = new AttemptMeleeEvent();
+        var ev = new AttemptMeleeEvent(user);
         RaiseLocalEvent(weaponUid, ref ev);
 
         if (weapon.SwingBeverage)
@@ -458,16 +471,18 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             return false;
         }
 
+        _redshiftMelee.BeginSwing(user, weaponUid, attack);
+
         // Attack confirmed
         for (var i = 0; i < swings; i++)
         {
-            string animation;
+            string? animation;
 
             switch (attack)
             {
                 case LightAttackEvent light:
                     DoLightAttack(user, light, weaponUid, weapon, session);
-                    animation = weapon.Animation;
+                    animation = HasComp<RedshiftMeleeCombatantComponent>(user) ? null : weapon.Animation.Id;
                     break;
                 case DisarmAttackEvent disarm:
                     if (!DoDisarm(user, disarm, weaponUid, weapon, session))
@@ -485,8 +500,12 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
                     throw new NotImplementedException();
             }
 
-            DoLungeAnimation(user, weaponUid, weapon.Angle, TransformSystem.ToMapCoordinates(GetCoordinates(attack.Coordinates)), weapon.Range, animation);
+            DoLungeAnimation(user, weaponUid, _redshiftMelee.SwingAngle(user, weaponUid, weapon.Angle),
+                TransformSystem.ToMapCoordinates(GetCoordinates(attack.Coordinates)),
+                _redshiftMelee.SwingRange(user, weaponUid, weapon.Range), animation);
         }
+
+        _redshiftMelee.OnSwing(user, weaponUid, attack, swings);
 
         var attackEv = new MeleeAttackEvent(weaponUid);
         RaiseLocalEvent(user, ref attackEv);
@@ -510,7 +529,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             !HasComp<DamageableComponent>(target) ||
             !TryComp(target, out TransformComponent? targetXform) ||
             // Not in LOS.
-            !InRange(user, target.Value, component.Range, session))
+            !InRange(user, target.Value, _redshiftMelee.SwingRange(user, meleeUid, component.Range), session))
         {
             // Leave IsHit set to true, because the only time it's set to false
             // is when a melee weapon is examined. Misses are inferred from an
@@ -534,7 +553,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             return;
         }
 
-        // Sawmill.Debug($"Melee damage is {damage.Total} out of {component.Damage.Total}");
+        if (_redshiftMelee.TryDefend(user, target.Value, meleeUid, component, heavy: false))
+            return;
 
         // Raise event before doing damage so we can cancel damage if the event is handled
         var hitEvent = new MeleeHitEvent(new List<EntityUid> { target.Value }, user, meleeUid, damage, null);
@@ -563,7 +583,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
 
         var modifiedDamage = DamageSpecifier.ApplyModifierSets(damage + hitEvent.BonusDamage + attackedEvent.BonusDamage, hitEvent.ModifiersList);
 
-        if (Damageable.TryChangeDamage(target.Value, modifiedDamage, out var damageResult, origin:user, ignoreResistances:resistanceBypass, partMultiplier: component.ClickPartDamageMultiplier)) // Shitmed Change
+        if (Damageable.TryChangeDamage(target.Value, modifiedDamage, out var damageResult, origin:user, ignoreResistances:resistanceBypass, partMultiplier: component.ClickPartDamageMultiplier, armorPenetration: _redshiftMelee.ArmorPenetration(user, meleeUid))) // Shitmed Change
         {
             // If the target has stamina and is taking blunt damage, they should also take stamina damage based on their blunt to stamina factor
             if (damageResult.DamageDict.TryGetValue("Blunt", out var bluntDamage))
@@ -627,7 +647,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
 
         var userPos = TransformSystem.GetWorldPosition(userXform);
         var direction = targetMap.Position - userPos;
-        var distance = Math.Min(component.Range, direction.Length());
+        var distance = Math.Min(_redshiftMelee.SwingRange(user, meleeUid, component.Range), direction.Length());
 
         var damage = GetDamage(meleeUid, user, component);
         var resistanceBypass = GetResistanceBypass(meleeUid, user, component);
@@ -668,7 +688,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             if (ArcRaySuccessful(entities[i],
                     userPos,
                     direction.ToWorldAngle(),
-                    component.Angle,
+                    _redshiftMelee.SwingAngle(user, meleeUid, component.Angle),
                     distance,
                     userXform.MapID,
                     user,
@@ -693,7 +713,18 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             targets.Add(entity);
         }
 
-        // Sawmill.Debug($"Melee damage is {damage.Total} out of {component.Damage.Total}");
+        for (var i = targets.Count - 1; i >= 0; i--)
+        {
+            if (!Blocker.CanAttack(user, targets[i], (meleeUid, component)) ||
+                _redshiftMelee.TryDefend(user, targets[i], meleeUid, component, heavy: true))
+                targets.RemoveAt(i);
+
+            if (_redshiftMelee.SwingStopped(user))
+            {
+                targets.Clear();
+                break;
+            }
+        }
 
         // Raise event before doing damage so we can cancel damage if the event is handled
         var hitEvent = new MeleeHitEvent(targets, user, meleeUid, damage, direction);
@@ -721,21 +752,11 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
         for (var i = targets.Count - 1; i >= 0; i--)
         {
             var entity = targets[i];
-            // We raise an attack attempt here as well,
-            // primarily because this was an untargeted wideswing: if a subscriber to that event cared about
-            // the potential target (such as for pacifism), they need to be made aware of the target here.
-            // In that case, just continue.
-            if (!Blocker.CanAttack(user, entity, (weapon, component)))
-            {
-                targets.RemoveAt(i);
-                continue;
-            }
-
             var attackedEvent = new AttackedEvent(meleeUid, user, GetCoordinates(ev.Coordinates));
             RaiseLocalEvent(entity, attackedEvent);
             var modifiedDamage = DamageSpecifier.ApplyModifierSets(damage + hitEvent.BonusDamage + attackedEvent.BonusDamage, hitEvent.ModifiersList);
 
-            var damageResult = Damageable.ChangeDamage(entity, modifiedDamage, origin: user, ignoreResistances: resistanceBypass, partMultiplier: component.HeavyPartDamageMultiplier); // Shitmed Change
+            var damageResult = Damageable.ChangeDamage(entity, modifiedDamage, origin: user, ignoreResistances: resistanceBypass, partMultiplier: component.HeavyPartDamageMultiplier, armorPenetration: _redshiftMelee.ArmorPenetration(user, meleeUid)); // Shitmed Change
 
             if (damageResult.GetTotal() > FixedPoint2.Zero)
             {

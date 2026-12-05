@@ -1,3 +1,4 @@
+using Content.Shared._Redshift.MeleeCombat;
 using Content.Shared.Input;
 using Robust.Shared.Input;
 
@@ -64,6 +65,9 @@ namespace Content.Client.Input
             human.AddFunction(EngineKeyFunctions.MoveLeft);
             human.AddFunction(EngineKeyFunctions.MoveRight);
             human.AddFunction(EngineKeyFunctions.Walk);
+            human.AddFunction(RedshiftMeleeKeys.RedshiftMeleeGuard);
+            human.AddFunction(RedshiftMeleeKeys.RedshiftMeleeDodge);
+            human.AddFunction(RedshiftMeleeKeys.RedshiftMeleeCycleMode);
             human.AddFunction(ContentKeyFunctions.ToggleKnockdown);
             human.AddFunction(ContentKeyFunctions.SwapHands);
             human.AddFunction(ContentKeyFunctions.SwapHandsReverse);

@@ -1,3 +1,4 @@
+using Content.Shared._Redshift.MeleeCombat;
 using System.Numerics;
 using Content.Client.Stylesheets;
 using Content.Shared._Goobstation.CCVar; // GoobStation
@@ -257,6 +258,11 @@ namespace Content.Client.Options.UI.Tabs
             AddButton(ContentKeyFunctions.TargetRightLeg);
             AddButton(ContentKeyFunctions.TargetRightFoot);
             // Shitmed Change End
+
+            AddHeader("ui-options-header-redshift-melee");
+            AddButton(RedshiftMeleeKeys.RedshiftMeleeGuard);
+            AddButton(RedshiftMeleeKeys.RedshiftMeleeDodge);
+            AddButton(RedshiftMeleeKeys.RedshiftMeleeCycleMode);
 
             AddHeader("ui-options-header-misc");
             AddButton(ContentKeyFunctions.TakeScreenshot);

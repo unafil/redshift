@@ -13,6 +13,7 @@
   text: "/ServerInfo/Guidebook/NewPlayer/Controls/Controls.xml"
   children:
   - Radio
+  - RedshiftMeleeCombat
 
 - type: guideEntry
   id: Radio

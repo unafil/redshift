@@ -1,0 +1,52 @@
+# Attack modes and their damage, reach and stamina modifiers.
+- type: redshiftMeleeMode
+  id: RedshiftMeleeModeSlash
+  name: redshift-melee-mode-slash
+  description: redshift-melee-mode-slash-desc
+  color: "#d8dde6"
+  mark: Slash
+  damageMultiplier: 1.08
+  angleMultiplier: 1.2
+
+- type: redshiftMeleeMode
+  id: RedshiftMeleeModeStab
+  name: redshift-melee-mode-stab
+  description: redshift-melee-mode-stab-desc
+  color: "#f2d16b"
+  mark: Stab
+  convert:
+  - from: Slash
+    to: Piercing
+    share: 0.6
+  damageMultiplier: 0.95
+  armorPenetration: 0.15
+  windupMultiplier: 0.9
+  rangeMultiplier: 1.15
+  angleMultiplier: 0.65
+  guardDrainMultiplier: 0.8
+  clashMultiplier: 0.8
+
+- type: redshiftMeleeMode
+  id: RedshiftMeleeModeBlunt
+  name: redshift-melee-mode-blunt
+  description: redshift-melee-mode-blunt-desc
+  color: "#a9c4ff"
+  mark: Strike
+  staggerStamina: 0.2
+  clashMultiplier: 1.1
+
+- type: redshiftMeleeMode
+  id: RedshiftMeleeModeSunder
+  name: redshift-melee-mode-sunder
+  description: redshift-melee-mode-sunder-desc
+  color: "#5fe0c0"
+  mark: Sunder
+  minItemSize: Normal # knives and other small blades don't get it from their damage
+  damageMultiplier: 0.8
+  armorPenetration: 0.3
+  windupMultiplier: 1.15
+  staminaMultiplier: 1.3
+  heavyOnly: true
+  guardDrainMultiplier: 2
+  deflectable: false # the guard breaker: dodge it, clash it or get out of reach
+  clashMultiplier: 1.2
