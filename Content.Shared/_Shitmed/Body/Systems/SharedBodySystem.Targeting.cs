@@ -150,7 +150,8 @@ public partial class SharedBodySystem
             if (targetPart == null)
                 return;
 
-            if (!TryChangePartDamage(ent, args.Damage, args.IgnoreResistances, args.CanSever, args.CanEvade, args.PartMultiplier, targetPart.Value)
+            // Redshift: carry melee penetration into damage to the selected limbs.
+            if (!TryChangePartDamage(ent, args.Damage, args.IgnoreResistances, args.CanSever, args.CanEvade, args.PartMultiplier, targetPart.Value, args.ArmorPenetration)
                 && args.CanEvade)
             {
                 if (_net.IsServer)
@@ -188,7 +189,8 @@ public partial class SharedBodySystem
         bool canSever,
         bool canEvade,
         float partMultiplier,
-        TargetBodyPart targetParts)
+        TargetBodyPart targetParts,
+        float armorPenetration) // Redshift
     {
         var landed = false;
         var targets = SharedTargetingSystem.GetValidParts();
@@ -203,7 +205,8 @@ public partial class SharedBodySystem
                 if (canEvade && TryEvadeDamage(entity, GetEvadeChance(targetType)))
                     continue;
 
-                landed = Damageable.TryChangeDamage(part.FirstOrDefault().Id, damage * partMultiplier, ignoreResistances, canSever: canSever);
+                // Redshift: pass penetration to the limb's armor relay.
+                landed = Damageable.TryChangeDamage(part.FirstOrDefault().Id, damage * partMultiplier, ignoreResistances, canSever: canSever, armorPenetration: armorPenetration);
             }
         }
 

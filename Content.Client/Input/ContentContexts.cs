@@ -1,3 +1,4 @@
+using Content.Shared._WG.MeleeCombat; // WOLFGATE(MeleeCombat)
 using Content.Shared.Input;
 using Robust.Shared.Input;
 
@@ -64,6 +65,11 @@ namespace Content.Client.Input
             human.AddFunction(EngineKeyFunctions.MoveLeft);
             human.AddFunction(EngineKeyFunctions.MoveRight);
             human.AddFunction(EngineKeyFunctions.Walk);
+            // WOLFGATE(MeleeCombat) START: guard, dodge and attack mode keys.
+            human.AddFunction(WGMeleeKeys.WGMeleeGuard);
+            human.AddFunction(WGMeleeKeys.WGMeleeDodge);
+            human.AddFunction(WGMeleeKeys.WGMeleeCycleMode);
+            // WOLFGATE END
             human.AddFunction(ContentKeyFunctions.ToggleKnockdown);
             human.AddFunction(ContentKeyFunctions.SwapHands);
             human.AddFunction(ContentKeyFunctions.SwapHandsReverse);

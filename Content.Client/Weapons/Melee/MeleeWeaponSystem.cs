@@ -1,4 +1,6 @@
 using System.Linq;
+using Content.Client._WG.MeleeCombat; // WOLFGATE(MeleeCombat)
+using Content.Shared._WG.MeleeCombat; // WOLFGATE(MeleeCombat)
 using Content.Client.Gameplay;
 using Content.Shared.CombatMode;
 using Content.Shared.Effects;
@@ -31,6 +33,11 @@ public sealed partial class MeleeWeaponSystem : SharedMeleeWeaponSystem
     [Dependency] private readonly SharedColorFlashEffectSystem _color = default!;
     [Dependency] private readonly MapSystem _map = default!;
     [Dependency] private readonly SpriteSystem _sprite = default!;
+
+    // WOLFGATE(MeleeCombat) START: attack modes and heavy windups.
+    [Dependency] private readonly WGMeleeCombatSystem _wgMelee = default!;
+    [Dependency] private readonly WGMeleeWindupInputSystem _wgWindup = default!;
+    // WOLFGATE END
 
     private EntityQuery<TransformComponent> _xformQuery;
 
@@ -143,7 +150,9 @@ public sealed partial class MeleeWeaponSystem : SharedMeleeWeaponSystem
                 return;
             }
 
-            ClientHeavyAttack(entity, coordinates, weaponUid, weapon);
+            // WOLFGATE(MeleeCombat): heavy attacks release after the windup.
+            if (!_wgWindup.HandleHeavyInput(entity, weaponUid))
+                ClientHeavyAttack(entity, coordinates, weaponUid, weapon);
             return;
         }
 
@@ -171,7 +180,8 @@ public sealed partial class MeleeWeaponSystem : SharedMeleeWeaponSystem
     /// Raises a heavy attack event with the relevant attacked entities.
     /// This is to avoid lag effecting the client's perspective too much.
     /// </summary>
-    private void ClientHeavyAttack(EntityUid user, EntityCoordinates coordinates, EntityUid meleeUid, MeleeWeaponComponent component)
+    // Redshift: allow the windup system to release the attack without exposing a public method.
+    internal void ClientHeavyAttack(EntityUid user, EntityCoordinates coordinates, EntityUid meleeUid, MeleeWeaponComponent component)
     {
         // Only run on first prediction to avoid the potential raycast entities changing.
         if (!_xformQuery.TryGetComponent(user, out var userXform) ||
@@ -187,11 +197,13 @@ public sealed partial class MeleeWeaponSystem : SharedMeleeWeaponSystem
 
         var userPos = TransformSystem.GetWorldPosition(userXform);
         var direction = targetMap.Position - userPos;
-        var distance = MathF.Min(component.Range, direction.Length());
+        // WOLFGATE(MeleeCombat): attack modes adjust reach.
+        var distance = MathF.Min(_wgMelee.SwingRange(user, meleeUid, component.Range), direction.Length());
 
         // This should really be improved. GetEntitiesInArc uses pos instead of bounding boxes.
         // Server will validate it with InRangeUnobstructed.
-        var entities = GetNetEntityList(ArcRayCast(userPos, direction.ToWorldAngle(), component.Angle, distance, userXform.MapID, user).ToList());
+        // WOLFGATE(MeleeCombat): attack modes adjust the heavy arc.
+        var entities = GetNetEntityList(ArcRayCast(userPos, direction.ToWorldAngle(), _wgMelee.SwingAngle(user, meleeUid, component.Angle), distance, userXform.MapID, user).ToList());
         RaisePredictiveEvent(new HeavyAttackEvent(GetNetEntity(meleeUid), entities.GetRange(0, Math.Min(MaxTargets, entities.Count)), GetNetCoordinates(coordinates)));
     }
 
@@ -209,7 +221,8 @@ public sealed partial class MeleeWeaponSystem : SharedMeleeWeaponSystem
     {
         var attackerPos = TransformSystem.GetMapCoordinates(attacker);
 
-        if (mousePos.MapId != attackerPos.MapId || (attackerPos.Position - mousePos.Position).Length() > meleeComponent.Range)
+        // WOLFGATE(MeleeCombat): attack modes adjust reach.
+        if (mousePos.MapId != attackerPos.MapId || (attackerPos.Position - mousePos.Position).Length() > _wgMelee.SwingRange(attacker, weaponUid, meleeComponent.Range))
             return;
 
         EntityUid? target = null;

@@ -1,3 +1,4 @@
+using Content.Shared._WG.MeleeCombat; // Redshift
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Content.Shared._ES.Camera; // ES
@@ -89,6 +90,8 @@ public abstract partial class SharedGunSystem : EntitySystem
 
     private static readonly ProtoId<TagPrototype> TrashTag = "Trash";
 
+    [Dependency] private readonly WGMeleeCombatSystem _wgMelee = default!; // Redshift
+
     private const float InteractNextFire = 0.3f;
     private const double SafetyNextFire = 0.5;
     private const float EjectOffset = 0.4f;
@@ -135,6 +138,14 @@ public abstract partial class SharedGunSystem : EntitySystem
 #endif
 
         RefreshModifiers((gun, gun));
+    }
+
+    // Redshift: update recoil through the system that owns GunComponent.
+    public void AddMeleeSpread(Entity<GunComponent> gun, float degrees)
+    {
+        gun.Comp.CurrentAngle = Angle.FromDegrees(Math.Min(gun.Comp.CurrentAngle.Degrees + degrees,
+            gun.Comp.MaxAngleModified.Degrees));
+        DirtyField(gun.Owner, gun.Comp, nameof(GunComponent.CurrentAngle));
     }
 
     private void OnGunMelee(Entity<GunComponent> ent, ref MeleeHitEvent args)
@@ -306,6 +317,9 @@ public abstract partial class SharedGunSystem : EntitySystem
 
         if (gun.Comp.SelectedMode == SelectiveFire.Burst || gun.Comp.BurstActivated)
             fireRate = TimeSpan.FromSeconds(1f / gun.Comp.BurstFireRate);
+
+        // Redshift: apply Wolfgate's melee pressure using this fork's shot timing.
+        fireRate *= _wgMelee.ApplyCloseQuartersGunPenalty(user, (gun.Owner, gun.Comp));
 
         // First shot
         // Previously we checked shotcounter but in some cases all the bullets got dumped at once

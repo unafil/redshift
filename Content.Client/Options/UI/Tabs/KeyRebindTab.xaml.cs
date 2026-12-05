@@ -1,3 +1,4 @@
+using Content.Shared._WG.MeleeCombat; // WOLFGATE(MeleeCombat)
 using System.Numerics;
 using Content.Client.Stylesheets;
 using Content.Shared._Goobstation.CCVar; // GoobStation
@@ -257,6 +258,13 @@ namespace Content.Client.Options.UI.Tabs
             AddButton(ContentKeyFunctions.TargetRightLeg);
             AddButton(ContentKeyFunctions.TargetRightFoot);
             // Shitmed Change End
+
+            // WOLFGATE(MeleeCombat) START: rebindable melee controls.
+            AddHeader("ui-options-header-wg-melee");
+            AddButton(WGMeleeKeys.WGMeleeGuard);
+            AddButton(WGMeleeKeys.WGMeleeDodge);
+            AddButton(WGMeleeKeys.WGMeleeCycleMode);
+            // WOLFGATE END
 
             AddHeader("ui-options-header-misc");
             AddButton(ContentKeyFunctions.TakeScreenshot);

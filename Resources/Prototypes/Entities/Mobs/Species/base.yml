@@ -80,6 +80,7 @@
   - type: RotationVisuals
     defaultRotation: 90
     horizontalRotation: 90
+  - type: WGMeleeCombatant # WOLFGATE(MeleeCombat): opt humanoid species into the melee system.
   - type: HumanoidAppearance
     species: Human
   - type: TypingIndicator

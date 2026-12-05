@@ -28,10 +28,13 @@
   - type: ItemTogglePrefix
     prefixOn: on
     prefixOff: off
+  # WOLFGATE(MeleeCombat): an activated baton deals blunt and shock damage.
   - type: ItemToggleMeleeWeapon
     activatedDamage:
       types:
-        Blunt: 0
+        Blunt: 7
+        Shock: 5
+    activatedSoundOnHit: /Audio/Weapons/egloves.ogg
   - type: MeleeWeapon
     wideAnimationRotation: -135
     damage:
@@ -40,9 +43,7 @@
     bluntStaminaDamageFactor: 2.0
     angle: 60
     animation: WeaponArcThrust
-  - type: StaminaDamageOnHit
-    damage: 35
-    sound: /Audio/Weapons/egloves.ogg
+  # WOLFGATE(MeleeCombat): stun on a thrown hit only.
   - type: StaminaDamageOnCollide
     damage: 35
     sound: /Audio/Weapons/egloves.ogg
@@ -107,7 +108,7 @@
         Blunt: 20
     soundHit:
       collection: MetalThud
-    bluntStaminaDamageFactor: 1.5
+    bluntStaminaDamageFactor: 0.75 # WOLFGATE(MeleeCombat): halve truncheon stamina damage.
   - type: Item
     size: Normal
   - type: Tag
