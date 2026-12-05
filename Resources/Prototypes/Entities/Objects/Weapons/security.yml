@@ -108,7 +108,7 @@
         Blunt: 20
     soundHit:
       collection: MetalThud
-    bluntStaminaDamageFactor: 1.5
+    bluntStaminaDamageFactor: 0.75 # WOLFGATE(MeleeCombat): halve truncheon stamina damage.
   - type: Item
     size: Normal
   - type: Tag

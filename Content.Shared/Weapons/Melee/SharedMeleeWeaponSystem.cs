@@ -67,7 +67,6 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
     [Dependency] private   readonly SharedPhysicsSystem _physics = default!;
     [Dependency] protected readonly SharedPopupSystem PopupSystem = default!;
     [Dependency] protected readonly SharedTransformSystem TransformSystem = default!;
-    [Dependency] private   readonly SharedStaminaSystem _stamina = default!;
     [Dependency] private   readonly DamageExamineSystem _damageExamine = default!;
     // ES START
     [Dependency] private readonly SharedESScreenshakeSystem _shake = default!;
@@ -602,7 +601,9 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
                 if (TryComp<StaminaResistanceComponent>(target, out var staminaResist))
                     ignoreResist = !staminaResist.MeleeResistance;
 
-                _stamina.TakeStaminaDamage(target.Value, (bluntDamage * component.BluntStaminaDamageFactor).Float(), visual: false, source: user, with: meleeUid == user ? null : meleeUid, ignoreResist: ignoreResist);
+                // WOLFGATE(MeleeCombat): blunt wounds can floor an exposed fighter.
+                _wgMelee.BluntStamina(target.Value, (bluntDamage * component.BluntStaminaDamageFactor).Float(),
+                    user, meleeUid == user ? null : meleeUid, ignoreResist); // Redshift: preserve DeltaV stamina resistance.
                 // END DeltaV
             }
 
@@ -782,7 +783,9 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
                     if (TryComp<StaminaResistanceComponent>(entity, out var staminaResist))
                         ignoreResist = !staminaResist.MeleeResistance;
 
-                    _stamina.TakeStaminaDamage(entity, (bluntDamage * component.BluntStaminaDamageFactor).Float(), visual: false, source: user, with: meleeUid == user ? null : meleeUid, ignoreResist: ignoreResist);
+                    // WOLFGATE(MeleeCombat): blunt wounds can floor an exposed fighter.
+                    _wgMelee.BluntStamina(entity, (bluntDamage * component.BluntStaminaDamageFactor).Float(),
+                        user, meleeUid == user ? null : meleeUid, ignoreResist); // Redshift: preserve DeltaV stamina resistance.
                     // END DeltaV
                 }
 

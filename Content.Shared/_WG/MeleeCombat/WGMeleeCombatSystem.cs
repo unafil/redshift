@@ -61,6 +61,7 @@ public sealed partial class WGMeleeCombatSystem : EntitySystem
     [Dependency] private ThrowingSystem _throwing = default!;
 
     private static readonly ProtoId<WGMeleeTuningPrototype> DefaultTuning = "WGMeleeDefault";
+    private const string StructuralDamage = "Structural";
 
     private static readonly SoundSpecifier GuardSound = new SoundPathSpecifier("/Audio/Weapons/block_metal1.ogg",
         AudioParams.Default.WithVariation(0.1f));
@@ -149,7 +150,8 @@ public sealed partial class WGMeleeCombatSystem : EntitySystem
                 value = offhand.Apply(stat, value);
         }
 
-        if (stat is WGMeleeStat.GuardArc or WGMeleeStat.GuardStaminaRatio && RaisedShield(user) is { } shield)
+        if (stat is WGMeleeStat.GuardArc or WGMeleeStat.GuardStaminaRatio or WGMeleeStat.LightGuardShare &&
+            RaisedShield(user) is { } shield)
         {
             value = stat == WGMeleeStat.GuardArc
                 ? value + Stat(user, shield, WGMeleeStat.ShieldGuardArc)
@@ -344,7 +346,7 @@ public sealed partial class WGMeleeCombatSystem : EntitySystem
                 if (combatant.WindupWeapon != null)
                     return false;
 
-                var cost = SwingCost(attacker, weapon, WGMeleeStat.LightStaminaCost, heavy: false);
+                var cost = LightSwingCost(attacker, weapon, combatant);
                 if (CanAfford(attacker, cost))
                     return true;
 
@@ -393,9 +395,18 @@ public sealed partial class WGMeleeCombatSystem : EntitySystem
 
         if (attack is LightAttackEvent light)
         {
-            var cost = SwingCost(attacker, weapon, WGMeleeStat.LightStaminaCost, heavy: false) * swings;
+            var now = _timing.CurTime;
+            if (now >= combatant.LightChainResetAt)
+                combatant.LightChain = 0;
+
+            var cost = LightSwingCost(attacker, weapon, combatant) * swings;
             if (cost > 0f)
                 _stamina.TakeStaminaDamage(attacker, cost, visual: false); // Redshift: use the shared stamina API.
+
+            combatant.LightChain += swings;
+            combatant.LightChainResetAt = now +
+                TimeSpan.FromSeconds(1f / MathF.Max(_melee.GetAttackRate(weapon, attacker), 0.01f)) +
+                Seconds(attacker, weapon, WGMeleeStat.LightChainGrace);
 
             var target = GetEntity(light.Target);
             var dir = Facing(attacker);
@@ -430,6 +441,34 @@ public sealed partial class WGMeleeCombatSystem : EntitySystem
         var mode = CurrentMode(user, weapon);
         var mult = mode.HeavyOnly && !heavy ? 1f : mode.StaminaMultiplier;
         return Stat(user, weapon, stat) * mult;
+    }
+
+    /// <summary>
+    /// Stamina a light blow costs, including a share of its damage. A held guard pays a fraction of this cost.
+    /// </summary>
+    public float LightCost(EntityUid user, EntityUid weapon)
+    {
+        var cost = SwingCost(user, weapon, WGMeleeStat.LightStaminaCost, heavy: false);
+        if (TryComp<MeleeWeaponComponent>(weapon, out var melee))
+        {
+            cost += BodyDamage(weapon, user, melee) *
+                    SwingCost(user, weapon, WGMeleeStat.LightDamageStamina, heavy: false);
+        }
+
+        return cost;
+    }
+
+    /// <summary>A weapon's damage against a body, excluding Structural damage to walls and doors.</summary>
+    private float BodyDamage(EntityUid weapon, EntityUid user, MeleeWeaponComponent melee)
+    {
+        var damage = _melee.GetDamage(weapon, user, melee);
+        return (damage.GetTotal() - damage.DamageDict.GetValueOrDefault(StructuralDamage)).Float();
+    }
+
+    private float LightSwingCost(EntityUid user, EntityUid weapon, WGMeleeCombatantComponent combatant)
+    {
+        var chain = _timing.CurTime < combatant.LightChainResetAt ? combatant.LightChain : 0;
+        return LightCost(user, weapon) + chain * Stat(user, weapon, WGMeleeStat.LightChainCost);
     }
 
     /// <summary>Weapon reach after the active attack mode's spacing multiplier.</summary>
@@ -616,16 +655,12 @@ public sealed partial class WGMeleeCombatSystem : EntitySystem
         return Vector2.Dot(facing, Vector2.Normalize(from)) >= MathF.Cos(MathHelper.DegreesToRadians(arcDegrees) / 2f);
     }
 
-    /// <summary>
-    /// Stamina a fight takes out of a body: it tires, but never past the edge of collapse. Knockdowns are left to stun
-    /// weapons.
-    /// </summary>
-    private void Wind(EntityUid uid, float amount, EntityUid? source = null, EntityUid? with = null)
+    // Redshift: apply the cap after this fork's resistance and global stamina scaling.
+    /// <summary>Applies stamina damage capped below the knockdown threshold.</summary>
+    private void Wind(EntityUid uid, float amount, EntityUid? source = null, EntityUid? with = null, bool ignoreResist = false)
     {
-        if (TryComp<StaminaComponent>(uid, out var stamina))
-            amount = MathF.Min(amount, stamina.CritThreshold - 1f - stamina.StaminaDamage);
         if (amount > 0f)
-            _stamina.TakeStaminaDamage(uid, amount, stamina, source: source, with: with, visual: false); // Redshift: use the shared stamina API.
+            _stamina.TakeStaminaDamage(uid, amount, source: source, with: with, visual: false, ignoreResist: ignoreResist, preventCritical: true);
     }
 
     /// <summary>Marks a fighter as having just spent stamina on a move, which puts off catching its breath.</summary>

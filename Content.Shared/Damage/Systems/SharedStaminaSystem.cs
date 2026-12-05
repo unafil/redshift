@@ -271,7 +271,8 @@ public abstract partial class SharedStaminaSystem : EntitySystem
 
     public void TakeStaminaDamage(EntityUid uid, float value, StaminaComponent? component = null,
         EntityUid? source = null, EntityUid? with = null, bool visual = true, SoundSpecifier? sound = null, bool ignoreResist = false,
-        bool? allowsSlowdown = true) // EE - Harpy Flight
+        bool? allowsSlowdown = true, // EE - Harpy Flight
+        bool preventCritical = false) // Redshift
     {
         if (!Resolve(uid, ref component, false))
             return;
@@ -288,6 +289,14 @@ public abstract partial class SharedStaminaSystem : EntitySystem
         }
 
         value = UniversalStaminaDamageModifier * value;
+
+        // Redshift: a winding hit cannot knock down a fighter even when stamina damage is scaled up.
+        if (preventCritical && value > 0f)
+        {
+            value = MathF.Min(value, component.CritThreshold - 1f - component.StaminaDamage);
+            if (value <= 0f)
+                return;
+        }
 
         if (allowsSlowdown == true) // EE - Harpy Flight
             _movement.RefreshMovementSpeedModifiers(uid);

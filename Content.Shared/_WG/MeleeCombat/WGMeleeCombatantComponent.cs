@@ -70,6 +70,14 @@ public sealed partial class WGMeleeCombatantComponent : Component
     [DataField, AutoNetworkedField, AutoPausedField]
     public TimeSpan DodgeChainResetAt;
 
+    /// <summary>Light swings made back to back since the chain last reset; each one costs more.</summary>
+    [DataField, AutoNetworkedField]
+    public int LightChain;
+
+    /// <summary>When the light chain resets if no light swing comes first.</summary>
+    [DataField, AutoNetworkedField, AutoPausedField]
+    public TimeSpan LightChainResetAt;
+
     /// <summary>When the last dodge began, so a feint can catch a dodge spent against a windup.</summary>
     [DataField, AutoNetworkedField, AutoPausedField]
     public TimeSpan DodgeStartedAt;

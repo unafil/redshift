@@ -131,7 +131,7 @@ public sealed partial class WGMeleeCombatSystem
     /// </summary>
     public bool TryDefend(EntityUid attacker, EntityUid target, EntityUid weapon, MeleeWeaponComponent melee, bool heavy)
     {
-        var damage = _melee.GetDamage(weapon, attacker, melee).GetTotal().Float();
+        var damage = BodyDamage(weapon, attacker, melee);
         var mode = CurrentMode(attacker, weapon);
 
         if (!TryComp<WGMeleeCombatantComponent>(target, out var defender))
@@ -197,7 +197,12 @@ public sealed partial class WGMeleeCombatSystem
             deflect = mode.Deflectable;
         }
 
-        var cost = damage * Stat(target, defense, WGMeleeStat.GuardStaminaRatio) * mode.GuardDrainMultiplier;
+        // A held guard pays a share of a fighter's light swing, excluding its chain surcharge.
+        // Heavy attacks and attacks by bodies that spend no stamina to swing are priced by damage.
+        var cost = heavy || !HasComp<WGMeleeCombatantComponent>(attacker)
+            ? damage * Stat(target, defense, WGMeleeStat.GuardStaminaRatio)
+            : LightCost(attacker, weapon) * Stat(target, defense, WGMeleeStat.LightGuardShare);
+        cost *= mode.GuardDrainMultiplier;
         if (defense == target || HasComp<GunComponent>(defense))
             cost *= Stat(target, defense, WGMeleeStat.UnarmedGuardMultiplier);
         if (vulnerable)
@@ -231,6 +236,19 @@ public sealed partial class WGMeleeCombatSystem
             Loc.GetString("wg-melee-guard-broken", ("target", target)), target, attacker, PopupType.MediumCaution);
         Land(attacker, target, weapon, defender, mode, damage, heavy);
         return false;
+    }
+
+    /// <summary>Blunt hits wind an active fighter and can knock down an exposed fighter or bystander.</summary>
+    // Redshift: preserve the caller's stamina resistance rules for blunt damage.
+    public void BluntStamina(EntityUid target, float amount, EntityUid source, EntityUid? with, bool ignoreResist)
+    {
+        if (HasComp<WGMeleeCombatantComponent>(target) && _combatMode.IsInCombatMode(target) && !IsExposed(target))
+        {
+            Wind(target, amount, source, with, ignoreResist);
+            return;
+        }
+
+        _stamina.TakeStaminaDamage(target, amount, visual: false, source: source, with: with, ignoreResist: ignoreResist);
     }
 
     /// <summary>A blow that lands breaks an early windup, staggers by its mode and flinches a gunner's aim.</summary>
@@ -381,11 +399,11 @@ public sealed partial class WGMeleeCombatSystem
     private float HeavyDamage(EntityUid body, EntityUid weapon, MeleeWeaponComponent melee)
     {
         if (!TryComp<WGMeleeCombatantComponent>(body, out var combatant))
-            return _melee.GetDamage(weapon, body, melee).GetTotal().Float();
+            return BodyDamage(weapon, body, melee);
 
         var releasing = combatant.Releasing;
         combatant.Releasing = true;
-        var damage = _melee.GetDamage(weapon, body, melee).GetTotal().Float();
+        var damage = BodyDamage(weapon, body, melee);
         combatant.Releasing = releasing;
         return damage;
     }
