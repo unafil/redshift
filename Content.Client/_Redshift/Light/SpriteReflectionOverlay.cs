@@ -12,13 +12,16 @@ using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Timing;
 using SpriteDepth = Content.Shared.DrawDepth.DrawDepth;
 
 namespace Content.Client._Redshift.Light;
 
-internal sealed class SpriteReflectionOverlay : Overlay
+internal sealed class SpriteReflectionOverlay : GridOverlay
 {
     private static readonly ProtoId<ShaderPrototype> CaptureShader = "RedshiftSpriteReflectionCapture";
+    private static readonly ProtoId<ShaderPrototype> VisibleCaptureShader = "RedshiftSpriteReflectionVisibleCapture";
+    private static readonly ProtoId<ShaderPrototype> MaskFillShader = "RedshiftSpriteAOMaskFill";
     private static readonly ProtoId<ShaderPrototype> SurfaceShader = "RedshiftSpriteReflectionSurface";
     private static readonly Color Ice = new(0f, 0f, 0f);
     private static readonly Color Puddle = new(0f, 1f, 0f);
@@ -30,6 +33,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
     [Dependency] private readonly IMapManager _mapManager = default!;
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
     [Dependency] private readonly SpriteReflectionContacts _contacts = default!;
+    [Dependency] private readonly IGameTiming _timing = default!;
 
     private readonly SharedMapSystem _maps;
     private readonly SpriteSystem _sprites;
@@ -38,17 +42,14 @@ internal sealed class SpriteReflectionOverlay : Overlay
     private readonly TurfSystem _turfs;
     private readonly EntityQuery<SpriteReflectionSurfaceComponent> _surfaces;
     private readonly GroundEffectSpriteCasters _casters;
+    private readonly SpriteAmbientOcclusionGeometry _visibility;
     private readonly SpriteLayerDrawingHandle _surfaceHandle = new();
     private readonly OverlayResourceCache<ViewportResources> _resources = new();
     private readonly Func<IClydeViewport, ViewportResources> _createResources;
     private ShaderInstance? _capture;
 
     private List<Entity<MapGridComponent>> _grids = new();
-    private readonly List<TileSurface> _tiles = new();
-    private readonly List<SpriteSurface> _spriteSurfaces = new();
-    private Box2? _surfaceBounds;
-
-    public override OverlaySpace Space => OverlaySpace.WorldSpaceEntities;
+    public override OverlaySpace Space => OverlaySpace.WorldSpaceGrids | OverlaySpace.WorldSpaceEntities;
 
     public SpriteReflectionOverlay()
     {
@@ -60,7 +61,10 @@ internal sealed class SpriteReflectionOverlay : Overlay
         _turfs = _entities.System<TurfSystem>();
         _surfaces = _entities.GetEntityQuery<SpriteReflectionSurfaceComponent>();
         _casters = new GroundEffectSpriteCasters(_entities, _prototypes);
-        _createResources = _ => new ViewportResources(_prototypes.Index(SurfaceShader).InstanceUnique());
+        _visibility = new SpriteAmbientOcclusionGeometry(_entities, _mapManager, _lighting);
+        _createResources = _ => new ViewportResources(_prototypes.Index(SurfaceShader).InstanceUnique(),
+            _prototypes.Index(VisibleCaptureShader).InstanceUnique());
+        // This depth follows liquid surfaces in the entity pass and precedes decals in the grid pass.
         ZIndex = (int) SpriteDepth.Puddles + 1;
     }
 
@@ -71,35 +75,34 @@ internal sealed class SpriteReflectionOverlay : Overlay
         if (viewport.Eye is not { } eye || size.X < 1 || size.Y < 1)
             return;
 
+        var resources = _resources.GetForViewport(viewport, _createResources);
+        if (resources.Frame != _timing.CurFrame)
+        {
+            resources.Frame = _timing.CurFrame;
+            resources.Captured = false;
+            CollectSurfaces(args, eye, resources);
+        }
+
+        // Grid tiles reflect beneath decals and floor entities. Water and puddles are drawn later as entities.
+        var drawTiles = args.Space == OverlaySpace.WorldSpaceGrids;
+        if (drawTiles ? !resources.TileGrids.Contains(Grid.Owner) : resources.Sprites.Count == 0)
+            return;
+
         var worldToTarget = viewport.RenderTarget.GetWorldToLocalMatrix(eye, viewport.RenderScale);
         if (!Matrix3x2.Invert(worldToTarget, out var targetToWorld))
             return;
 
-        CollectSurfaces(args, eye);
-        if (_surfaceBounds is not { } bounds)
-            return;
-
-        // Sprites immediately outside the viewport can still project a reflection into it.
-        var casterBounds = args.WorldBounds.Enlarged(2f);
-        var hasCasters = _casters.Collect(args.MapId, casterBounds);
-        var checkOcclusion = _lighting.Enabled && eye.DrawLight && eye.DrawFov &&
-            _entities.TryGetComponent(args.MapUid, out MapComponent? map) && map.LightingEnabled;
-
-        var resources = _resources.GetForViewport(viewport, _createResources);
         var target = resources.GetTarget(_clyde, size);
         var world = args.WorldHandle;
         var previousTransform = world.GetTransform();
         var previousShader = world.GetShader();
         try
         {
-            world.RenderInRenderTarget(target, () =>
+            if (!resources.Captured && resources.Bounds is { } bounds)
             {
-                if (!hasCasters)
-                    return;
-
-                world.UseShader(_capture ??= _prototypes.Index(CaptureShader).Instance());
-                _casters.DrawReflections(world, worldToTarget, eye, bounds.Enlarged(0.10f), _contacts, checkOcclusion);
-            }, new Color(0f, 0f, 0f, 0f));
+                CaptureReflections(args, eye, resources, target, worldToTarget, bounds);
+                resources.Captured = true;
+            }
 
             var shader = resources.Surface;
             shader.SetParameter("worldOrigin", Vector2.Transform(new Vector2(0f, size.Y), targetToWorld));
@@ -108,13 +111,23 @@ internal sealed class SpriteReflectionOverlay : Overlay
             shader.SetParameter("spritePixel", eye.Scale * viewport.RenderScale / (Vector2) size);
             world.UseShader(shader);
 
-            foreach (var tile in _tiles)
+            if (drawTiles)
             {
-                world.SetTransform(tile.GridTransform);
-                world.DrawRect(tile.Bounds, tile.Material);
+                // Flush these reflections and decals before Clyde draws the next grid's tiles.
+                RequiresFlush = true;
+                foreach (var tile in resources.Tiles)
+                {
+                    if (tile.Grid != Grid.Owner)
+                        continue;
+
+                    world.SetTransform(tile.GridTransform);
+                    world.DrawRect(tile.Bounds, tile.Material);
+                }
+
+                return;
             }
 
-            foreach (var surface in _spriteSurfaces)
+            foreach (var surface in resources.Sprites)
             {
                 _surfaceHandle.Begin(world, Matrix3x2.Identity, surface.Material);
                 _sprites.RenderSprite(surface.Sprite, _surfaceHandle, eye.Rotation, surface.Rotation, surface.Position);
@@ -127,11 +140,53 @@ internal sealed class SpriteReflectionOverlay : Overlay
         }
     }
 
-    private void CollectSurfaces(in OverlayDrawArgs args, IEye eye)
+    private void CaptureReflections(in OverlayDrawArgs args, IEye eye, ViewportResources resources,
+        IRenderTexture target, Matrix3x2 worldToTarget, Box2 bounds)
     {
-        _tiles.Clear();
-        _spriteSurfaces.Clear();
-        _surfaceBounds = null;
+        // A caster just outside the viewport can still project into the reflection target.
+        var casterBounds = args.WorldBounds.Enlarged(2f);
+        var hasCasters = _casters.Collect(args.MapId, casterBounds);
+        var allowCapture = hasCasters && _visibility.CollectOcclusion(args.MapId, args.MapUid, casterBounds.CalcBoundingBox(), eye);
+        var world = args.WorldHandle;
+        Matrix3x2? visibilityUv = null;
+        if (allowCapture && _visibility.HasOcclusion)
+        {
+            // Match the source pixels to the render target, with padding for offscreen casters.
+            var pixelsPerMeter = Math.Max(new Vector2(worldToTarget.M11, worldToTarget.M12).Length(),
+                new Vector2(worldToTarget.M21, worldToTarget.M22).Length());
+            var padding = (int) Math.Clamp(MathF.Ceiling(pixelsPerMeter * 2f), 16f, 256f);
+            var mask = resources.GetVisibility(_clyde, target.Size + 2 * padding);
+            var worldToMask = worldToTarget * Matrix3x2.CreateTranslation(padding, padding);
+            world.RenderInRenderTarget(mask, () =>
+            {
+                world.SetTransform(worldToMask);
+                world.UseShader(_prototypes.Index(MaskFillShader).Instance());
+                _visibility.DrawOcclusion(world);
+            }, Color.White);
+
+            visibilityUv = worldToMask * Matrix3x2.CreateScale(1f / mask.Size.X, -1f / mask.Size.Y) *
+                Matrix3x2.CreateTranslation(0f, 1f);
+            resources.VisibleCapture.SetParameter("sourceVisibility", mask.Texture);
+        }
+
+        world.RenderInRenderTarget(target, () =>
+        {
+            if (!allowCapture)
+                return;
+
+            world.UseShader(visibilityUv.HasValue
+                ? resources.VisibleCapture
+                : _capture ??= _prototypes.Index(CaptureShader).Instance());
+            _casters.DrawReflections(world, worldToTarget, eye, bounds.Enlarged(0.10f), _contacts, visibilityUv);
+        }, new Color(0f, 0f, 0f, 0f));
+    }
+
+    private void CollectSurfaces(in OverlayDrawArgs args, IEye eye, ViewportResources resources)
+    {
+        resources.Tiles.Clear();
+        resources.TileGrids.Clear();
+        resources.Sprites.Clear();
+        resources.Bounds = null;
         _grids.Clear();
         _mapManager.FindGridsIntersecting(args.MapId, args.WorldAABB, ref _grids, approx: false, includeMap: true);
         foreach (var (uid, grid) in _grids)
@@ -151,7 +206,7 @@ internal sealed class SpriteReflectionOverlay : Overlay
                 var indices = tile.GridIndices;
                 if (start is { } first && (indices.X != last.X || indices.Y != last.Y + 1 || material != nextMaterial))
                 {
-                    AddTileRun(first, last, grid.TileSize, transform, material);
+                    AddTileRun(resources, uid, first, last, grid.TileSize, transform, material);
                     start = null;
                 }
 
@@ -161,26 +216,29 @@ internal sealed class SpriteReflectionOverlay : Overlay
             }
 
             if (start is { } remaining)
-                AddTileRun(remaining, last, grid.TileSize, transform, material);
+                AddTileRun(resources, uid, remaining, last, grid.TileSize, transform, material);
         }
 
-        var query = (Overlay: this, EyeRotation: eye.Rotation);
+        var query = (Overlay: this, EyeRotation: eye.Rotation, Resources: resources);
         _spriteTree.QueryAabb(ref query,
-            static (ref (SpriteReflectionOverlay Overlay, Angle EyeRotation) state, in ComponentTreeEntry<SpriteComponent> entry) =>
+            static (ref (SpriteReflectionOverlay Overlay, Angle EyeRotation, ViewportResources Resources) state,
+                in ComponentTreeEntry<SpriteComponent> entry) =>
             {
-                state.Overlay.AddSpriteSurface(entry, state.EyeRotation);
+                state.Overlay.AddSpriteSurface(entry, state.EyeRotation, state.Resources);
                 return true;
             }, args.MapId, args.WorldBounds);
     }
 
-    private void AddTileRun(Vector2i first, Vector2i last, float tileSize, Matrix3x2 transform, Color material)
+    private static void AddTileRun(ViewportResources resources, EntityUid grid, Vector2i first, Vector2i last,
+        float tileSize, Matrix3x2 transform, Color material)
     {
         var bounds = new Box2(first * tileSize, (last + Vector2i.One) * tileSize);
-        _tiles.Add(new TileSurface(transform, bounds, material));
-        ExpandSurfaceBounds(transform.TransformBox(bounds));
+        resources.Tiles.Add(new TileSurface(grid, transform, bounds, material));
+        resources.TileGrids.Add(grid);
+        resources.ExpandBounds(transform.TransformBox(bounds));
     }
 
-    private void AddSpriteSurface(in ComponentTreeEntry<SpriteComponent> entry, Angle eyeRotation)
+    private void AddSpriteSurface(in ComponentTreeEntry<SpriteComponent> entry, Angle eyeRotation, ViewportResources resources)
     {
         if (!entry.Component.Visible || entry.Component.Color.A <= 0f || !_surfaces.TryComp(entry.Uid, out var surface))
             return;
@@ -213,13 +271,8 @@ internal sealed class SpriteReflectionOverlay : Overlay
         }
 
         var (position, rotation) = _transforms.GetWorldPositionRotation(entry.Transform);
-        _spriteSurfaces.Add(new SpriteSurface(sprite, position, rotation, material));
-        ExpandSurfaceBounds(_sprites.CalculateBounds(sprite, position, rotation, eyeRotation).CalcBoundingBox());
-    }
-
-    private void ExpandSurfaceBounds(Box2 bounds)
-    {
-        _surfaceBounds = _surfaceBounds is { } current ? current.Union(bounds) : bounds;
+        resources.Sprites.Add(new SpriteSurface(sprite, position, rotation, material));
+        resources.ExpandBounds(_sprites.CalculateBounds(sprite, position, rotation, eyeRotation).CalcBoundingBox());
     }
 
     protected override void DisposeBehavior()
@@ -230,14 +283,35 @@ internal sealed class SpriteReflectionOverlay : Overlay
         base.DisposeBehavior();
     }
 
-    private readonly record struct TileSurface(Matrix3x2 GridTransform, Box2 Bounds, Color Material);
+    private readonly record struct TileSurface(EntityUid Grid, Matrix3x2 GridTransform, Box2 Bounds, Color Material);
     private readonly record struct SpriteSurface(
         Entity<SpriteComponent> Sprite, Vector2 Position, Angle Rotation, Color Material);
 
-    private sealed class ViewportResources(ShaderInstance surface) : IDisposable
+    private sealed class ViewportResources(ShaderInstance surface, ShaderInstance visibleCapture) : IDisposable
     {
         public readonly ShaderInstance Surface = surface;
+        public readonly ShaderInstance VisibleCapture = visibleCapture;
+        public readonly List<TileSurface> Tiles = new();
+        public readonly HashSet<EntityUid> TileGrids = new();
+        public readonly List<SpriteSurface> Sprites = new();
+        public uint? Frame;
+        public bool Captured;
+        public Box2? Bounds;
         private IRenderTexture? _target;
+        private IRenderTexture? _visibility;
+
+        public void ExpandBounds(Box2 bounds) => Bounds = Bounds is { } current ? current.Union(bounds) : bounds;
+
+        public IRenderTexture GetVisibility(IClyde clyde, Vector2i size)
+        {
+            if (_visibility is { } mask && mask.Size == size)
+                return mask;
+
+            _visibility?.Dispose();
+            _visibility = clyde.CreateRenderTarget(size, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8),
+                name: "sprite-reflection-visibility");
+            return _visibility;
+        }
 
         public IRenderTexture GetTarget(IClyde clyde, Vector2i size)
         {
@@ -255,7 +329,9 @@ internal sealed class SpriteReflectionOverlay : Overlay
         public void Dispose()
         {
             Surface.Dispose();
+            VisibleCapture.Dispose();
             _target?.Dispose();
+            _visibility?.Dispose();
         }
     }
 }

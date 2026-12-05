@@ -75,6 +75,7 @@
   parent: BaseRailing
   id: RailingCorner
   components:
+  - type: NoSpriteReflection # Redshift - Corner rails have multiple floor contact depths.
   - type: Sprite
     state: corner
   - type: Icon
@@ -130,6 +131,7 @@
   parent: BaseRailing
   id: RailingCornerSmall
   components:
+  - type: NoSpriteReflection # Redshift - The corner sprite has no single floor contact line.
   - type: Sprite
     state: corner_small
   - type: Icon
@@ -176,6 +178,7 @@
   parent: BaseRailing
   id: RailingRound
   components:
+  - type: NoSpriteReflection # Redshift - This railing also spans multiple floor contact depths.
   - type: Sprite
     state: round
   - type: Icon

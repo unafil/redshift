@@ -32,9 +32,9 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
     private readonly SpriteSystem _sprites = entities.System<SpriteSystem>();
     private readonly SpriteTreeSystem _tree = entities.System<SpriteTreeSystem>();
     private readonly SharedTransformSystem _transforms = entities.System<SharedTransformSystem>();
-    private readonly OccluderSystem _occluders = entities.System<OccluderSystem>();
     private readonly FloorOcclusionSystem _floorOcclusion = entities.System<FloorOcclusionSystem>();
     private readonly EntityQuery<SpriteReflectionPivotComponent> _pivotQuery = entities.GetEntityQuery<SpriteReflectionPivotComponent>();
+    private readonly EntityQuery<NoSpriteReflectionComponent> _noReflection = entities.GetEntityQuery<NoSpriteReflectionComponent>();
     private readonly List<Caster> _casters = new();
     private readonly List<DisplacementHelper> _displacementHelpers = new();
     private readonly List<Reflection> _reflections = new();
@@ -66,7 +66,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
     }
 
     public void DrawReflections(DrawingHandleWorld target, Matrix3x2 worldToTarget, IEye eye,
-        Box2 surfaceBounds, SpriteReflectionContacts contacts, bool checkOcclusion)
+        Box2 surfaceBounds, SpriteReflectionContacts contacts, Matrix3x2? worldToVisibilityUv)
     {
         const float compression = 0.78f;
         _reflections.Clear();
@@ -77,6 +77,9 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
 
         foreach (var caster in _casters)
         {
+            if (_noReflection.HasComp(caster.Sprite.Owner))
+                continue;
+
             var (position, rotation) = _transforms.GetWorldPositionRotation(caster.Transform);
             var viewBounds = eyeRotation.TransformBox(_sprites.CalculateBounds(caster.Sprite, position, rotation, eye.Rotation));
             var viewY = Vector2.Transform(position, eyeRotation).Y;
@@ -91,12 +94,6 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
                 viewBounds.Right, topPivot + (topPivot - viewBounds.Bottom) * compression);
 
             if (!potential.Intersects(viewSurface))
-                continue;
-
-            // A reflection on the visible side of a wall must not reveal a hidden source sprite.
-            if (checkOcclusion &&
-                !_occluders.InRangeUnoccluded(eye.Position, new MapCoordinates(position, eye.Position.MapId),
-                    OccluderSystem.MaxRaycastRange, ignoreTouching: false))
                 continue;
 
             _reflections.Add(new Reflection(caster, position, rotation, viewY, fallback, hasOverride));
@@ -127,9 +124,9 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
             var contact = reflection.HasOverride
                 ? reflection.Fallback
                 : _handle.GetLowestContact(contacts, eyeRotation, reflection.Fallback);
-            _handle.DrawReflection(contacts, eyeRotation, viewToTarget, compression, contact, !reflection.HasOverride);
+            _handle.DrawReflection(eyeRotation, viewToTarget, compression, contact, worldToVisibilityUv);
         }
-        _handle.ClearReflection();
+        _handle.EndReflection();
     }
 
     private void DrawCaster(in Caster caster, Angle eyeRotation, Angle rotation, Vector2 position)

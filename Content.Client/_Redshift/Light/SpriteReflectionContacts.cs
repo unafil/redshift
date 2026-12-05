@@ -16,7 +16,6 @@ internal sealed class SpriteReflectionContacts : IPostInjectInit
     [Dependency] private readonly IResourceCache _resources = default!;
 
     private readonly Dictionary<Texture, Box2> _contacts = new();
-    private readonly Dictionary<Texture, ContactStrip[]> _strips = new();
 
     public void PostInject()
     {
@@ -25,8 +24,6 @@ internal sealed class SpriteReflectionContacts : IPostInjectInit
     }
 
     public bool TryGetBounds(Texture texture, out Box2 bounds) => _contacts.TryGetValue(texture, out bounds);
-
-    public bool TryGetStrips(Texture texture, out ContactStrip[]? strips) => _strips.TryGetValue(texture, out strips);
 
     private void OnTextureLoaded(TextureLoadedEventArgs args)
     {
@@ -41,7 +38,6 @@ internal sealed class SpriteReflectionContacts : IPostInjectInit
             return;
 
         var pixels = image.GetPixelSpan();
-        var railing = args.Path.Filename == "railing.rsi";
 
         foreach (var state in args.Resource.RSI)
         {
@@ -66,13 +62,6 @@ internal sealed class SpriteReflectionContacts : IPostInjectInit
 
                 foreach (var texture in state.Icons[direction])
                     _contacts[texture] = contactBounds;
-
-                // A corner railing can meet the floor at different depths across one sprite.
-                if (railing && state.StateId.Name != null && !state.StateId.Name.StartsWith("side", StringComparison.Ordinal))
-                {
-                    for (var frame = 0; frame < frames.Length; frame++)
-                        _strips[state.Icons[direction][frame]] = FindStrips(pixels, image.Width, frames[frame], state.Size);
-                }
             }
         }
     }
@@ -108,30 +97,4 @@ internal sealed class SpriteReflectionContacts : IPostInjectInit
             left / (float) size.X, 1f - bottom / (float) size.Y,
             right / (float) size.X, 1f - top / (float) size.Y);
     }
-
-    private static ContactStrip[] FindStrips(ReadOnlySpan<Rgba32> pixels, int stride, Vector2i origin, Vector2i size)
-    {
-        var strips = new List<ContactStrip>();
-        var runStart = 0;
-        var runBottom = 0;
-        for (var x = 0; x <= size.X; x++)
-        {
-            var bottom = x == size.X ? 0 : size.Y;
-            while (bottom > 0 && pixels[(origin.Y + bottom - 1) * stride + origin.X + x].A < AlphaThreshold)
-                bottom--;
-
-            if (bottom == runBottom)
-                continue;
-
-            if (runBottom > 0)
-                strips.Add(new ContactStrip(runStart, x, runBottom));
-
-            runStart = x;
-            runBottom = bottom;
-        }
-
-        return strips.ToArray();
-    }
-
-    public readonly record struct ContactStrip(int Left, int Right, int Bottom);
 }
