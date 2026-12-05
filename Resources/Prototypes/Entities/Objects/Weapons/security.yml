@@ -28,6 +28,7 @@
   - type: ItemTogglePrefix
     prefixOn: on
     prefixOff: off
+  # WOLFGATE(MeleeCombat): an activated baton deals blunt and shock damage.
   - type: ItemToggleMeleeWeapon
     activatedDamage:
       types:
@@ -42,6 +43,7 @@
     bluntStaminaDamageFactor: 2.0
     angle: 60
     animation: WeaponArcThrust
+  # WOLFGATE(MeleeCombat): stun on a thrown hit only.
   - type: StaminaDamageOnCollide
     damage: 35
     sound: /Audio/Weapons/egloves.ogg

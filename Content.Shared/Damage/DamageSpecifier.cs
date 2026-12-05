@@ -137,6 +137,7 @@ namespace Content.Shared.Damage
         ///     Only applies resistance to a damage type if it is dealing damage, not healing.
         ///     This will never convert damage into healing.
         /// </remarks>
+        // Redshift: armor callers can pass melee penetration.
         public static DamageSpecifier ApplyModifierSet(DamageSpecifier damageSpec, DamageModifierSet modifierSet, float penetration = 0f)
         {
             // Make a copy of the given data. Don't modify the one passed to this function. I did this before, and weapons became
@@ -164,7 +165,7 @@ namespace Content.Shared.Damage
                 if (modifierSet.Coefficients.TryGetValue(key, out var coefficient))
                     newValue *= coefficient; // coefficients can heal you, e.g. cauterizing bleeding
 
-                // Penetration restores a fraction of damage absorbed by this armor layer.
+                // Redshift: penetration restores a fraction of damage absorbed by this armor layer.
                 if (newValue < value.Float())
                     newValue += (value.Float() - newValue) * penetration;
 

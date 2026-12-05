@@ -82,14 +82,14 @@ public sealed partial class DamageableSystem
         TargetBodyPart? targetPart = null,
         bool doPartDamage = true,
         bool onlyDamageParts = false,
-        float armorPenetration = 0f
+        float armorPenetration = 0f // Redshift
         // END Shitmed Changes
     )
     {
         //! Empty just checks if the DamageSpecifier is _literally_ empty, as in, is internal dictionary of damage types is empty.
         // If you deal 0.0 of some damage type, Empty will be false!
         return TryChangeDamage(ent, damage, out _, ignoreResistances, interruptsDoAfters, origin, ignoreGlobalModifiers,
-            canSever: canSever, canEvade: canEvade, partMultiplier: partMultiplier, targetPart: targetPart, doPartDamage: doPartDamage, onlyDamageParts: onlyDamageParts, armorPenetration: armorPenetration); // Shitmed
+            canSever: canSever, canEvade: canEvade, partMultiplier: partMultiplier, targetPart: targetPart, doPartDamage: doPartDamage, onlyDamageParts: onlyDamageParts, armorPenetration: armorPenetration); // Shitmed, Redshift
     }
 
     /// <summary>
@@ -118,14 +118,14 @@ public sealed partial class DamageableSystem
         TargetBodyPart? targetPart = null,
         bool doPartDamage = true,
         bool onlyDamageParts = false,
-        float armorPenetration = 0f
+        float armorPenetration = 0f // Redshift
         // END Shitmed Changes
     )
     {
         //! Empty just checks if the DamageSpecifier is _literally_ empty, as in, is internal dictionary of damage types is empty.
         // If you deal 0.0 of some damage type, Empty will be false!
         newDamage = ChangeDamage(ent, damage, ignoreResistances, interruptsDoAfters, origin, ignoreGlobalModifiers,
-            canSever: canSever, canEvade: canEvade, partMultiplier: partMultiplier, targetPart: targetPart, doPartDamage: doPartDamage, onlyDamageParts: onlyDamageParts, armorPenetration: armorPenetration); // Shitmed
+            canSever: canSever, canEvade: canEvade, partMultiplier: partMultiplier, targetPart: targetPart, doPartDamage: doPartDamage, onlyDamageParts: onlyDamageParts, armorPenetration: armorPenetration); // Shitmed, Redshift
         return !newDamage.Empty;
     }
 
@@ -154,7 +154,7 @@ public sealed partial class DamageableSystem
         TargetBodyPart? targetPart = null,
         bool doPartDamage = true,
         bool onlyDamageParts = false, // DeltaV - Fix EvenHealing on Limbs && Standardize PartDamage.
-        float armorPenetration = 0f
+        float armorPenetration = 0f // Redshift
         // END Shitmed Changes
     )
     {
@@ -177,6 +177,7 @@ public sealed partial class DamageableSystem
         // Shitmed - Do Part Damage
         if (doPartDamage) // DeltaV - Fix EvenHealing with Limbs.
         {
+            // Redshift: pass armor penetration to the limb damage handler.
             var partDamage = new BeforePartDamageChangedEvent(damage, origin, targetPart, ignoreResistances, canSever, canEvade, partMultiplier, ArmorPenetration: armorPenetration); // DeltaV - Standardize PartDamage.
             RaiseLocalEvent(ent.Owner, ref partDamage);
 
@@ -196,6 +197,7 @@ public sealed partial class DamageableSystem
 
             // TODO DAMAGE
             // byref struct event.
+            // Redshift: forward penetration to worn armor.
             var ev = new DamageModifyEvent(damage, origin, targetPart, armorPenetration); // Shitmed - Add TargetPart
             RaiseLocalEvent(ent, ev);
             damage = ev.Damage;

@@ -13,7 +13,7 @@
   text: "/ServerInfo/Guidebook/NewPlayer/Controls/Controls.xml"
   children:
   - Radio
-  - RedshiftMeleeCombat
+  - WGMeleeCombat # Redshift: link from this fork's Controls page.
 
 - type: guideEntry
   id: Radio

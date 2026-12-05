@@ -260,16 +260,20 @@ binds:
 - function: OpenCraftingMenu
   type: State
   key: G
-- function: RedshiftMeleeGuard
+# WOLFGATE(MeleeCombat) START: guard, dodge and attack mode keys.
+- function: WGMeleeGuard
   type: State
   key: Space
-- function: RedshiftMeleeDodge
+# Redshift: use Alt+C because C is bound to ToggleKnockdown.
+- function: WGMeleeDodge
   type: State
   key: C
   mod1: Alt
-- function: RedshiftMeleeCycleMode
+# Redshift: use Insert because U opens the character menu.
+- function: WGMeleeCycleMode
   type: State
   key: Insert
+# WOLFGATE END
 - function: OpenGuidebook
   type: State
   key: NumpadNum0

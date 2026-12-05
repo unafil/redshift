@@ -229,7 +229,7 @@ public record struct BeforePartDamageChangedEvent(
     float PartMultiplier = 1.00f,
     bool Evaded = false,
     bool Cancelled = false,
-    float ArmorPenetration = 0f);
+    float ArmorPenetration = 0f); // Redshift
 
 /// <summary>
 ///     Raised on an entity when damage is about to be dealt,
@@ -238,6 +238,7 @@ public record struct BeforePartDamageChangedEvent(
 ///
 ///     For example, armor.
 /// </summary>
+// Redshift: include armor penetration in the damage relay.
 public sealed class DamageModifyEvent(DamageSpecifier damage, EntityUid? origin = null, TargetBodyPart? targetPart = null, float armorPenetration = 0f) // Shitmed
     : EntityEventArgs, IInventoryRelayEvent
 {
@@ -258,7 +259,7 @@ public sealed class DamageModifyEvent(DamageSpecifier damage, EntityUid? origin 
     /// </summary>
     public DamageSpecifier Damage = damage;
     public readonly TargetBodyPart? TargetPart = targetPart; // Shitmed Change
-    public readonly float ArmorPenetration = armorPenetration;
+    public readonly float ArmorPenetration = armorPenetration; // Redshift
 
     /// <summary>
     ///     Contains the entity which caused the damage, if any was responsible.

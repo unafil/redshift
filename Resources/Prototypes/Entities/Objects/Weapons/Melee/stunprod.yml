@@ -35,6 +35,7 @@
         Blunt: 9
     angle: 60
     animation: WeaponArcThrust
+  # WOLFGATE(MeleeCombat): stun on a thrown hit only.
   - type: StaminaDamageOnCollide
     damage: 35
     sound: /Audio/Weapons/egloves.ogg

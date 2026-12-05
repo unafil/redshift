@@ -1,4 +1,4 @@
-using Content.Shared._Redshift.MeleeCombat;
+using Content.Shared._WG.MeleeCombat; // WOLFGATE(MeleeCombat)
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Numerics;
@@ -73,7 +73,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
     [Dependency] private readonly SharedESScreenshakeSystem _shake = default!;
     // ES END
 
-    [Dependency] private readonly RedshiftMeleeCombatSystem _redshiftMelee = default!;
+    [Dependency] private readonly WGMeleeCombatSystem _wgMelee = default!; // WOLFGATE(MeleeCombat)
 
     private const int AttackMask = (int) (CollisionGroup.MobMask | CollisionGroup.Opaque);
 
@@ -369,6 +369,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
         return AttemptAttack(user, weaponUid, weapon, new LightAttackEvent(GetNetEntity(target), GetNetEntity(weaponUid), GetNetCoordinates(targetXform.Coordinates)), null);
     }
 
+    // Redshift: expose the validated heavy attack path for scripted swings.
     public bool AttemptHeavyAttack(EntityUid user, EntityUid weaponUid, MeleeWeaponComponent weapon,
         List<EntityUid> targets, EntityCoordinates coordinates)
     {
@@ -432,7 +433,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
                 break;
         }
 
-        if (!_redshiftMelee.CanSwing(user, weaponUid, attack, session != null))
+        // WOLFGATE(MeleeCombat): check stamina and heavy windup before spending cooldown.
+        if (!_wgMelee.CanSwing(user, weaponUid, attack, session != null))
             return false;
 
         // Windup time checked elsewhere.
@@ -452,6 +454,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
         DirtyField(weaponUid, weapon, nameof(MeleeWeaponComponent.NextAttack));
 
         // Do this AFTER attack so it doesn't spam every tick
+        // Redshift: pass the attacker to the weapon's attempt event.
         var ev = new AttemptMeleeEvent(user);
         RaiseLocalEvent(weaponUid, ref ev);
 
@@ -471,18 +474,20 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             return false;
         }
 
-        _redshiftMelee.BeginSwing(user, weaponUid, attack);
+        // Redshift: release the windup only after the weapon accepts the attack.
+        _wgMelee.BeginSwing(user, weaponUid, attack);
 
         // Attack confirmed
         for (var i = 0; i < swings; i++)
         {
-            string? animation;
+            string? animation; // WOLFGATE(MeleeCombat): fighters draw their own light slash.
 
             switch (attack)
             {
                 case LightAttackEvent light:
                     DoLightAttack(user, light, weaponUid, weapon, session);
-                    animation = HasComp<RedshiftMeleeCombatantComponent>(user) ? null : weapon.Animation.Id;
+                    // WOLFGATE(MeleeCombat): use the fighter's light strike effect.
+                    animation = HasComp<WGMeleeCombatantComponent>(user) ? null : weapon.Animation.Id; // Redshift: the fallback is an entity prototype ID.
                     break;
                 case DisarmAttackEvent disarm:
                     if (!DoDisarm(user, disarm, weaponUid, weapon, session))
@@ -500,12 +505,14 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
                     throw new NotImplementedException();
             }
 
-            DoLungeAnimation(user, weaponUid, _redshiftMelee.SwingAngle(user, weaponUid, weapon.Angle),
+            // WOLFGATE(MeleeCombat): apply the attack mode's reach and arc.
+            DoLungeAnimation(user, weaponUid, _wgMelee.SwingAngle(user, weaponUid, weapon.Angle),
                 TransformSystem.ToMapCoordinates(GetCoordinates(attack.Coordinates)),
-                _redshiftMelee.SwingRange(user, weaponUid, weapon.Range), animation);
+                _wgMelee.SwingRange(user, weaponUid, weapon.Range), animation);
         }
 
-        _redshiftMelee.OnSwing(user, weaponUid, attack, swings);
+        // WOLFGATE(MeleeCombat): charge stamina and lower the guard after a swing.
+        _wgMelee.OnSwing(user, weaponUid, attack, swings);
 
         var attackEv = new MeleeAttackEvent(weaponUid);
         RaiseLocalEvent(user, ref attackEv);
@@ -529,7 +536,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             !HasComp<DamageableComponent>(target) ||
             !TryComp(target, out TransformComponent? targetXform) ||
             // Not in LOS.
-            !InRange(user, target.Value, _redshiftMelee.SwingRange(user, meleeUid, component.Range), session))
+            !InRange(user, target.Value, _wgMelee.SwingRange(user, meleeUid, component.Range), session)) // WOLFGATE(MeleeCombat)
         {
             // Leave IsHit set to true, because the only time it's set to false
             // is when a melee weapon is examined. Misses are inferred from an
@@ -553,7 +560,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             return;
         }
 
-        if (_redshiftMelee.TryDefend(user, target.Value, meleeUid, component, heavy: false))
+        // WOLFGATE(MeleeCombat): resolve defense before applying a hit.
+        if (_wgMelee.TryDefend(user, target.Value, meleeUid, component, heavy: false))
             return;
 
         // Raise event before doing damage so we can cancel damage if the event is handled
@@ -583,7 +591,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
 
         var modifiedDamage = DamageSpecifier.ApplyModifierSets(damage + hitEvent.BonusDamage + attackedEvent.BonusDamage, hitEvent.ModifiersList);
 
-        if (Damageable.TryChangeDamage(target.Value, modifiedDamage, out var damageResult, origin:user, ignoreResistances:resistanceBypass, partMultiplier: component.ClickPartDamageMultiplier, armorPenetration: _redshiftMelee.ArmorPenetration(user, meleeUid))) // Shitmed Change
+        // Redshift: pass melee penetration through the body and limb damage pipeline.
+        if (Damageable.TryChangeDamage(target.Value, modifiedDamage, out var damageResult, origin:user, ignoreResistances:resistanceBypass, partMultiplier: component.ClickPartDamageMultiplier, armorPenetration: _wgMelee.ArmorPenetration(user, meleeUid))) // Shitmed Change
         {
             // If the target has stamina and is taking blunt damage, they should also take stamina damage based on their blunt to stamina factor
             if (damageResult.DamageDict.TryGetValue("Blunt", out var bluntDamage))
@@ -647,7 +656,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
 
         var userPos = TransformSystem.GetWorldPosition(userXform);
         var direction = targetMap.Position - userPos;
-        var distance = Math.Min(_redshiftMelee.SwingRange(user, meleeUid, component.Range), direction.Length());
+        // WOLFGATE(MeleeCombat): attack modes adjust reach.
+        var distance = Math.Min(_wgMelee.SwingRange(user, meleeUid, component.Range), direction.Length());
 
         var damage = GetDamage(meleeUid, user, component);
         var resistanceBypass = GetResistanceBypass(meleeUid, user, component);
@@ -688,7 +698,7 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             if (ArcRaySuccessful(entities[i],
                     userPos,
                     direction.ToWorldAngle(),
-                    _redshiftMelee.SwingAngle(user, meleeUid, component.Angle),
+                    _wgMelee.SwingAngle(user, meleeUid, component.Angle), // WOLFGATE(MeleeCombat)
                     distance,
                     userXform.MapID,
                     user,
@@ -713,18 +723,21 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             targets.Add(entity);
         }
 
+        // WOLFGATE(MeleeCombat) START: defense can stop one target or end the entire cleave.
         for (var i = targets.Count - 1; i >= 0; i--)
         {
+            // Redshift: filter invalid attack targets before raising hit events.
             if (!Blocker.CanAttack(user, targets[i], (meleeUid, component)) ||
-                _redshiftMelee.TryDefend(user, targets[i], meleeUid, component, heavy: true))
+                _wgMelee.TryDefend(user, targets[i], meleeUid, component, heavy: true))
                 targets.RemoveAt(i);
 
-            if (_redshiftMelee.SwingStopped(user))
+            if (_wgMelee.SwingStopped(user))
             {
                 targets.Clear();
                 break;
             }
         }
+        // WOLFGATE END
 
         // Raise event before doing damage so we can cancel damage if the event is handled
         var hitEvent = new MeleeHitEvent(targets, user, meleeUid, damage, direction);
@@ -756,7 +769,8 @@ public abstract class SharedMeleeWeaponSystem : EntitySystem
             RaiseLocalEvent(entity, attackedEvent);
             var modifiedDamage = DamageSpecifier.ApplyModifierSets(damage + hitEvent.BonusDamage + attackedEvent.BonusDamage, hitEvent.ModifiersList);
 
-            var damageResult = Damageable.ChangeDamage(entity, modifiedDamage, origin: user, ignoreResistances: resistanceBypass, partMultiplier: component.HeavyPartDamageMultiplier, armorPenetration: _redshiftMelee.ArmorPenetration(user, meleeUid)); // Shitmed Change
+            // Redshift: pass melee penetration through the body and limb damage pipeline.
+            var damageResult = Damageable.ChangeDamage(entity, modifiedDamage, origin: user, ignoreResistances: resistanceBypass, partMultiplier: component.HeavyPartDamageMultiplier, armorPenetration: _wgMelee.ArmorPenetration(user, meleeUid)); // Shitmed Change
 
             if (damageResult.GetTotal() > FixedPoint2.Zero)
             {
