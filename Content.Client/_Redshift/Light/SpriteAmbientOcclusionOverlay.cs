@@ -43,7 +43,7 @@ internal sealed class SpriteAmbientOcclusionOverlay : Overlay
     public SpriteAmbientOcclusionOverlay()
     {
         IoCManager.InjectDependencies(this);
-        _casters = new GroundEffectSpriteCasters(_entities);
+        _casters = new GroundEffectSpriteCasters(_entities, _prototypes);
         _geometry = new SpriteAmbientOcclusionGeometry(_entities, _mapManager, _lighting);
         _createResources = _ => new ViewportResources(_prototypes);
         ZIndex = AfterLightTargetOverlay.ContentZIndex + 2;

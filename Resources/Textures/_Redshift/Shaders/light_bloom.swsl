@@ -1,0 +1,15 @@
+light_mode unshaded;
+blend_mode add;
+
+#include "/Textures/_Redshift/Shaders/light_bloom_kernel.swsl"
+
+uniform highp vec2 sampleStep;
+
+void fragment()
+{
+    highp vec3 glow = sampleBloom(UV, sampleStep);
+    highp float intensity = max(glow.r, max(glow.g, glow.b));
+    // The eye's changing illumination mask should not change the brightness of an emissive sprite.
+    highp float fringe = smoothstep(0.0, 0.006, intensity);
+    COLOR = vec4(glow / max(intensity, 0.0001), min(intensity * 1.45, 0.52) * fringe);
+}

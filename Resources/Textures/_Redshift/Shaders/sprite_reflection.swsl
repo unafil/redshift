@@ -9,6 +9,7 @@ void fragment()
     // Modulation carries the material, water animation phase and surface opacity.
     highp float water = MODULATE.r;
     highp float puddle = MODULATE.g;
+    highp float glass = (1.0 - water) * (1.0 - puddle) * MODULATE.b;
     highp float phase = MODULATE.b * 6.283185;
     highp float surfaceAlpha = zTexture(UV).a * MODULATE.a;
     if (surfaceAlpha <= 0.0)
@@ -27,9 +28,11 @@ void fragment()
     // Clyde's normal blend applies source alpha to both the color and alpha in the capture.
     highp float coverage = sqrt(reflection.a);
     highp vec3 mirroredColor = clamp(reflection.rgb / max(coverage, 0.004), 0.0, 1.0);
+    mirroredColor = mix(mirroredColor, sqrt(mirroredColor), glass * 0.33);
     highp vec3 tint = mix(vec3(0.64, 0.86, 1.0), vec3(0.48, 0.78, 0.89), water);
     tint = mix(tint, vec3(0.80, 0.88, 0.94), puddle);
-    highp float reflected = coverage * (0.32 - 0.05 * water + 0.22 * puddle);
+    tint = mix(tint, vec3(0.87, 0.96, 1.0), glass);
+    highp float reflected = coverage * (0.32 - 0.05 * water + 0.22 * puddle + 0.28 * glass);
     highp float sheen = 0.035 * water * smoothstep(0.72, 0.99, wave);
     highp float alpha = reflected + sheen * (1.0 - reflected);
     highp vec3 color = (mirroredColor * tint * reflected +

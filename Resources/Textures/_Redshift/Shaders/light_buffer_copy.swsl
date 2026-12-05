@@ -1,0 +1,8 @@
+light_mode unshaded;
+blend_mode none;
+
+void fragment()
+{
+    // Filtered sources also use this shader to downsample emissive sprites.
+    COLOR = vec4(texture2D(TEXTURE, UV).rgb, 1.0);
+}

@@ -41,6 +41,9 @@ namespace Content.Shared.Maps
         /// </summary>
         [DataField]
         public bool ReflectSprites { get; private set; }
+
+        [DataField] // Redshift - Use the glass material for reflective floor tiles.
+        public bool GlassReflection { get; private set; }
         // Redshift end
 
         [DataField("edgeSprites")] public Dictionary<Direction, ResPath> EdgeSprites { get; private set; } = new();

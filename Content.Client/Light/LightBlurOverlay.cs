@@ -1,6 +1,7 @@
 using Content.Client.Graphics;
 using Robust.Client.Graphics;
 using Robust.Shared.Enums;
+using Robust.Shared.Graphics; // Redshift - Match the source texture filtering.
 
 namespace Content.Client.Light;
 
@@ -37,8 +38,12 @@ public sealed class LightBlurOverlay : Overlay
 
         if (res.BlurTarget?.Size != size)
         {
-            res.BlurTarget = _clyde
-                .CreateRenderTarget(size, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8Srgb), name: "enlarged-light-blur");
+            // Redshift - Match the precision and filtering of the source light buffer.
+            res.BlurTarget?.Dispose();
+            res.BlurTarget = _clyde.CreateRenderTarget(size,
+                new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba16F),
+                new TextureSampleParameters { Filter = true }, name: "enlarged-light-blur");
+            // End Redshift.
         }
 
         var target = beforeLightRes.EnlargedLightTarget;

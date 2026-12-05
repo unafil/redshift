@@ -1,0 +1,11 @@
+light_mode unshaded;
+blend_mode none;
+
+#include "/Textures/_Redshift/Shaders/light_bloom_kernel.swsl"
+
+uniform highp vec2 sampleStep;
+
+void fragment()
+{
+    COLOR = vec4(sampleBloom(UV, sampleStep), 1.0);
+}

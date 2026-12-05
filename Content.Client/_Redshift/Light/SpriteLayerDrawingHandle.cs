@@ -6,21 +6,71 @@ namespace Content.Client._Redshift.Light;
 /// <summary>
 /// Routes ordinary sprite layers through the shader and transform of an overlay pass.
 /// </summary>
-internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.White)
+internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = null) : DrawingHandleWorld(Texture.White)
 {
     private DrawingHandleWorld _target = default!;
     private Matrix3x2 _worldToTarget;
     private Matrix3x2 _transform;
     private ShaderInstance? _shader;
     private Color? _tint;
+    private bool _emissiveOnly;
+    private bool _recording;
+    private readonly List<LayerDraw> _recorded = new();
 
-    public void Begin(DrawingHandleWorld target, Matrix3x2 worldToTarget, Color? tint = null)
+    private readonly record struct LayerDraw(Texture Texture, Box2 Quad, Color Color, UIBox2? SubRegion, Matrix3x2 Transform);
+
+    public void Begin(DrawingHandleWorld target, Matrix3x2 worldToTarget, Color? tint = null, bool emissiveOnly = false)
     {
         _target = target;
         _worldToTarget = worldToTarget;
         _shader = null;
         _tint = tint;
+        _emissiveOnly = emissiveOnly;
+        _recording = false;
     }
+
+    public void BeginReflection(DrawingHandleWorld target)
+    {
+        Begin(target, Matrix3x2.Identity);
+        _recording = true;
+    }
+
+    public float GetLowestContact(SpriteReflectionContacts contacts, Matrix3x2 worldToView, float fallback)
+    {
+        var lowest = float.PositiveInfinity;
+        foreach (var draw in _recorded)
+        {
+            if (draw.SubRegion != null || !contacts.TryGetBounds(draw.Texture, out var bounds))
+                continue;
+
+            var quad = draw.Quad;
+            var opaque = new Box2(quad.BottomLeft + bounds.BottomLeft * quad.Size,
+                quad.BottomLeft + bounds.TopRight * quad.Size);
+            lowest = Math.Min(lowest, (draw.Transform * worldToView).TransformBox(opaque).Bottom);
+        }
+
+        return float.IsPositiveInfinity(lowest) ? fallback : lowest;
+    }
+
+    public void DrawReflection(Matrix3x2 worldToView, Matrix3x2 viewToTarget,
+        float compression, float contact)
+    {
+        var flip = Matrix3x2.CreateScale(1f, -compression);
+        var viewToReflection = flip * Matrix3x2.CreateTranslation(0f, contact * (1f + compression)) * viewToTarget;
+        foreach (var draw in _recorded)
+        {
+            _target.SetTransform(draw.Transform * worldToView * viewToReflection);
+            _target.DrawTextureRectRegion(draw.Texture, draw.Quad, draw.Color, draw.SubRegion);
+        }
+    }
+
+    public void EndReflection()
+    {
+        _recorded.Clear();
+        _recording = false;
+    }
+
+    public void ClearReflection() => _recorded.Clear();
 
     public override void SetTransform(in Matrix3x2 matrix)
     {
@@ -36,23 +86,34 @@ internal sealed class SpriteLayerDrawingHandle() : DrawingHandleWorld(Texture.Wh
 
     public override ShaderInstance? GetShader() => _shader;
 
+    public bool CanDrawWithShader(ShaderInstance? shader) => shader == null || shader == defaultShader;
+
     public override void DrawTextureRectRegion(Texture texture, Box2 quad, Color? modulate = null,
         UIBox2? subRegion = null)
     {
-        if (_shader != null)
+        if (!CanDrawWithShader(_shader))
             return;
 
         var color = modulate ?? Color.White;
+        if (_emissiveOnly && color.A >= 0f)
+            return;
+
         // The sprite renderer encodes unshaded layers with negative modulation.
-        // Recover their color in the reflection capture. Mask passes still skip them.
-        if (color.A < 0f && _tint == null)
+        // Recover their color for reflection and emission captures. Surface masks skip them.
+        if (color.A < 0f && (_tint == null || _emissiveOnly))
             color = new Color(new Vector4(-1f) - color.RGBA);
 
         if (color.A <= 0f)
             return;
 
         if (_tint is { } tint)
-            color = tint.WithAlpha(tint.A * color.A);
+            color = _emissiveOnly ? color * tint : tint.WithAlpha(tint.A * color.A);
+
+        if (_recording)
+        {
+            _recorded.Add(new LayerDraw(texture, quad, color, subRegion, _transform));
+            return;
+        }
 
         _target.SetTransform(_transform * _worldToTarget);
         _target.DrawTextureRectRegion(texture, quad, color, subRegion);

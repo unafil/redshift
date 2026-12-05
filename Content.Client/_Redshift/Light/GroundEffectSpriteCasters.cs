@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Content.Client.Interactable.Components;
 using Content.Client.Movement.Systems;
+using Content.Shared._Redshift.Light;
 using Content.Shared.Chat.TypingIndicator;
 using Content.Shared.Conveyor;
 using Content.Shared.Ghost;
@@ -14,6 +15,7 @@ using Robust.Client.Graphics;
 using Robust.Shared.Graphics;
 using Robust.Shared.Map;
 using Robust.Shared.Physics;
+using Robust.Shared.Prototypes;
 using static Robust.Client.GameObjects.SpriteComponent;
 using SpriteDepth = Content.Shared.DrawDepth.DrawDepth;
 
@@ -22,18 +24,21 @@ namespace Content.Client._Redshift.Light;
 /// <summary>
 /// Selects world sprites that can be redrawn with their normal layer transforms.
 /// </summary>
-internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisposable
+internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IPrototypeManager prototypes) : IDisposable
 {
+    private static readonly ProtoId<ShaderPrototype> Shaded = "shaded";
+
     private readonly ContainerSystem _containers = entities.System<ContainerSystem>();
     private readonly SpriteSystem _sprites = entities.System<SpriteSystem>();
     private readonly SpriteTreeSystem _tree = entities.System<SpriteTreeSystem>();
     private readonly SharedTransformSystem _transforms = entities.System<SharedTransformSystem>();
-    private readonly OccluderSystem _occluders = entities.System<OccluderSystem>();
     private readonly FloorOcclusionSystem _floorOcclusion = entities.System<FloorOcclusionSystem>();
+    private readonly EntityQuery<SpriteReflectionPivotComponent> _pivotQuery = entities.GetEntityQuery<SpriteReflectionPivotComponent>();
+    private readonly EntityQuery<NoSpriteReflectionComponent> _noReflection = entities.GetEntityQuery<NoSpriteReflectionComponent>();
     private readonly List<Caster> _casters = new();
     private readonly List<DisplacementHelper> _displacementHelpers = new();
     private readonly List<Reflection> _reflections = new();
-    private readonly SpriteLayerDrawingHandle _handle = new();
+    private readonly SpriteLayerDrawingHandle _handle = new(prototypes.Index(Shaded).Instance());
 
     public bool Collect(MapId map, Box2Rotated bounds)
     {
@@ -61,34 +66,37 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
     }
 
     public void DrawReflections(DrawingHandleWorld target, Matrix3x2 worldToTarget, IEye eye,
-        Box2 surfaceBounds, bool checkOcclusion)
+        Box2 surfaceBounds, SpriteReflectionContacts contacts)
     {
+        const float compression = 0.78f;
         _reflections.Clear();
         var eyeRotation = Matrix3x2.CreateRotation((float) eye.Rotation);
         var inverseEyeRotation = Matrix3x2.CreateRotation(-(float) eye.Rotation);
-        var flip = Matrix3x2.CreateScale(1f, -0.78f);
+        var viewToTarget = inverseEyeRotation * worldToTarget;
+        var viewSurface = eyeRotation.TransformBox(surfaceBounds);
 
         foreach (var caster in _casters)
         {
+            if (_noReflection.HasComp(caster.Sprite.Owner))
+                continue;
+
             var (position, rotation) = _transforms.GetWorldPositionRotation(caster.Transform);
-            var bounds = _sprites.CalculateBounds(caster.Sprite, position, rotation, eye.Rotation);
+            var viewBounds = eyeRotation.TransformBox(_sprites.CalculateBounds(caster.Sprite, position, rotation, eye.Rotation));
+            var viewY = Vector2.Transform(position, eyeRotation).Y;
             var depth = (SpriteDepth) caster.Sprite.Comp.DrawDepth;
-            var footOffset = depth is SpriteDepth.Items or SpriteDepth.SmallObjects ? 0.14f : 0.31f;
-            var pivot = position + Vector2.TransformNormal(new Vector2(0f, -footOffset), inverseEyeRotation);
-            var mirror = Matrix3x2.CreateTranslation(-pivot) * eyeRotation * flip *
-                inverseEyeRotation * Matrix3x2.CreateTranslation(pivot);
+            var hasOverride = _pivotQuery.TryComp(caster.Sprite.Owner, out var anchor);
+            var fallback = viewY - (anchor?.FootOffset ?? (depth is SpriteDepth.Items or SpriteDepth.SmallObjects ? 0.14f : 0.31f));
 
-            if (!mirror.TransformBox(bounds).Intersects(surfaceBounds))
+            // Cull before recording any layers, allowing any pivot within the sprite or at the fallback.
+            var bottomPivot = hasOverride ? fallback : Math.Min(viewBounds.Bottom, fallback);
+            var topPivot = hasOverride ? fallback : Math.Max(viewBounds.Top, fallback);
+            var potential = new Box2(viewBounds.Left, bottomPivot + (bottomPivot - viewBounds.Top) * compression,
+                viewBounds.Right, topPivot + (topPivot - viewBounds.Bottom) * compression);
+
+            if (!potential.Intersects(viewSurface))
                 continue;
 
-            // A reflection on the visible side of a wall must not reveal a hidden source sprite.
-            if (checkOcclusion &&
-                !_occluders.InRangeUnoccluded(eye.Position, new MapCoordinates(position, eye.Position.MapId),
-                    OccluderSystem.MaxRaycastRange, ignoreTouching: false))
-                continue;
-
-            _reflections.Add(new Reflection(caster, position, rotation, mirror,
-                Vector2.Transform(position, eyeRotation).Y));
+            _reflections.Add(new Reflection(caster, position, rotation, viewY, fallback, hasOverride));
         }
 
         _reflections.Sort(static (a, b) =>
@@ -107,11 +115,18 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
             return order != 0 ? order : a.Caster.Sprite.Owner.CompareTo(b.Caster.Sprite.Owner);
         });
 
+        _handle.BeginReflection(target);
         foreach (var reflection in _reflections)
         {
-            _handle.Begin(target, reflection.Mirror * worldToTarget);
+            _handle.ClearReflection();
             DrawCaster(reflection.Caster, eye.Rotation, reflection.Rotation, reflection.Position);
+
+            var contact = reflection.HasOverride
+                ? reflection.Fallback
+                : _handle.GetLowestContact(contacts, eyeRotation, reflection.Fallback);
+            _handle.DrawReflection(eyeRotation, viewToTarget, compression, contact);
         }
+        _handle.EndReflection();
     }
 
     private void DrawCaster(in Caster caster, Angle eyeRotation, Angle rotation, Vector2 position)
@@ -221,7 +236,8 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
                 continue;
             }
 
-            if (layer.Shader != null)
+            // Powered visualizers can explicitly assign the stock "shaded" shader to ordinary layers.
+            if (!_handle.CanDrawWithShader(layer.Shader))
             {
                 // Skip clothing stencils and displaced layers while keeping the ordinary body silhouette.
                 if (layer.ShaderPrototype?.Id is "StencilClear" or "StencilMask" or "StencilDraw" or "StencilEqualDraw" or "DisplacedDraw")
@@ -264,7 +280,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities) : IDisp
         Entity<SpriteComponent> Sprite, TransformComponent Transform, int HelperStart, int HelperCount);
 
     private readonly record struct Reflection(
-        Caster Caster, Vector2 Position, Angle Rotation, Matrix3x2 Mirror, float ViewY);
+        Caster Caster, Vector2 Position, Angle Rotation, float ViewY, float Fallback, bool HasOverride);
 
     private readonly record struct DisplacementHelper(
         Layer Layer, CopyToShaderParameters Parameters, ShaderInstance DisplacementShader);

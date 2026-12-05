@@ -1068,9 +1068,10 @@
 
 - type: tile
   id: FloorGlass
+  glassReflection: true # Redshift - Reflect nearby sprites in glass flooring.
   parent: BaseStationTile
   name: tiles-glass-floor
-  sprite: /Textures/_DV/Tiles/glass.png # DeltaV - Resprite Tile
+  sprite: /Textures/Tiles/glass.png # Redshift - Use the plain glass texture under sprite reflections.
   variants: 4
   placementVariants:
   - 1.0
@@ -1083,9 +1084,10 @@
 
 - type: tile
   id: FloorRGlass
+  glassReflection: true # Redshift - Reflect nearby sprites in reinforced glass flooring.
   parent: BaseStationTile
   name: tiles-reinforced-glass-floor
-  sprite: /Textures/_DV/Tiles/rglass.png # DeltaV - Resprite Tile
+  sprite: /Textures/Tiles/rglass.png # Redshift - Keep the reinforced rim without painted glare.
   variants: 4
   placementVariants:
   - 1.0

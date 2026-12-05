@@ -1,0 +1,51 @@
+light_mode unshaded;
+
+uniform sampler2D sceneLight;
+uniform highp vec2 worldOrigin;
+uniform highp vec2 worldDx;
+uniform highp vec2 worldDy;
+
+highp float dustRandom(highp vec2 cell)
+{
+    highp vec3 hash = fract(vec3(cell.xyx) * 0.1031);
+    hash += dot(hash, hash.yzx + 33.33);
+    return fract((hash.x + hash.y) * hash.z);
+}
+
+highp float dustMotes(highp vec2 world, highp float density, highp float speed, highp float radius)
+{
+    highp vec2 field = (world - vec2(speed, speed * 0.36) * TIME) * density;
+    highp vec2 cell = floor(field);
+    highp float seed = dustRandom(cell);
+    highp vec2 center = 0.18 + 0.62 * vec2(seed, dustRandom(cell + vec2(4.0, 31.0)));
+    center.y += 0.08 * sin(TIME * 0.82 + seed * 6.283);
+    highp float dist = length(fract(field) - center) / density;
+    highp float size = radius * mix(0.65, 1.25, seed);
+    // Give subpixel motes a soft footprint so drifting between pixels cannot switch them off.
+    highp float footprint = max(length(worldDx), length(worldDy));
+    highp float support = size + footprint * 0.65;
+    highp float coverage = size / support;
+    return (1.0 - smoothstep(0.0, support, dist)) * coverage * coverage * mix(0.45, 1.0, seed);
+}
+
+void fragment()
+{
+    highp vec2 uv = FRAGCOORD.xy * SCREEN_PIXEL_SIZE;
+    highp vec2 step = vec2(1.5) * SCREEN_PIXEL_SIZE;
+    highp vec3 lit = texture2D(sceneLight, uv).rgb * 0.5;
+    lit += (texture2D(sceneLight, uv + step).rgb + texture2D(sceneLight, uv - step).rgb) * 0.25;
+    highp float level = max(lit.r, max(lit.g, lit.b));
+    highp float exposure = smoothstep(0.30, 0.95, level);
+    if (exposure <= 0.0)
+        discard;
+
+    highp vec2 world = worldOrigin + worldDx * FRAGCOORD.x + worldDy * FRAGCOORD.y;
+    highp float small = dustMotes(world, 1.72, 0.10, 0.021);
+    highp float large = dustMotes(world + vec2(15.0, 23.0), 0.84, 0.17, 0.032);
+    highp float drift = 0.5 + 0.5 * sin(world.x * 0.77 + world.y * 1.11 + TIME * 0.12);
+    highp float haze = drift * drift * 0.004 * MODULATE.a;
+    highp float alpha = (small * 0.087 + large * 0.15 + haze) * exposure * (0.20 + 0.80 * MODULATE.a);
+    highp vec3 tint = mix(vec3(0.79, 0.83, 0.86), lit / max(level, 0.01), 0.48);
+    MODULATE = vec4(1.0);
+    COLOR = vec4(tint, alpha);
+}

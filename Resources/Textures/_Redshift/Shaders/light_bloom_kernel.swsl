@@ -1,0 +1,15 @@
+highp vec3 sampleBloom(highp vec2 uv, highp vec2 axis)
+{
+    // Pair adjacent Gaussian taps through bilinear filtering to avoid echoing thin emitters.
+    highp vec2 texel = sign(axis) * TEXTURE_PIXEL_SIZE;
+    highp vec2 first = texel * 1.45843;
+    highp vec2 second = texel * 3.40398;
+    highp vec2 third = texel * 5.35181;
+    highp vec2 fourth = texel * 7.30294;
+    highp vec3 glow = texture2D(TEXTURE, uv).rgb * 0.133571;
+    glow += (texture2D(TEXTURE, uv + first).rgb + texture2D(TEXTURE, uv - first).rgb) * 0.233308;
+    glow += (texture2D(TEXTURE, uv + second).rgb + texture2D(TEXTURE, uv - second).rgb) * 0.135928;
+    glow += (texture2D(TEXTURE, uv + third).rgb + texture2D(TEXTURE, uv - third).rgb) * 0.051383;
+    glow += (texture2D(TEXTURE, uv + fourth).rgb + texture2D(TEXTURE, uv - fourth).rgb) * 0.012595;
+    return glow;
+}

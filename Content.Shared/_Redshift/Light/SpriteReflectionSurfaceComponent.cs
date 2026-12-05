@@ -1,7 +1,7 @@
 namespace Content.Shared._Redshift.Light;
 
 /// <summary>
-/// Uses this entity's sprite alpha as the shape of a reflective liquid surface.
+/// Uses this entity's sprite alpha as the shape of a reflective surface.
 /// </summary>
 [RegisterComponent]
 public sealed partial class SpriteReflectionSurfaceComponent : Component
@@ -11,4 +11,7 @@ public sealed partial class SpriteReflectionSurfaceComponent : Component
     /// </summary>
     [DataField]
     public bool AnimatedWater;
+
+    [DataField]
+    public bool Glass;
 }

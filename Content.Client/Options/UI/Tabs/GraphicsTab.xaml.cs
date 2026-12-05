@@ -23,6 +23,8 @@ public sealed partial class GraphicsTab : Control
         Control.AddOptionCheckBox(CVars.DisplayVSync, VSyncCheckBox);
         Control.AddOptionCheckBox(CCVars.AmbientOcclusion, AmbientOcclusionCheckBox);
         Control.AddOptionCheckBox(RedshiftCCVars.SpriteAmbientOcclusion, SpriteAmbientOcclusionCheckBox); // Redshift
+        Control.AddOptionCheckBox(RedshiftCCVars.AmbientDust, AmbientDustCheckBox); // Redshift
+        Control.AddOptionCheckBox(RedshiftCCVars.LightBloom, LightBloomCheckBox); // Redshift
         Control.AddOption(new OptionFullscreen(Control, _cfg, FullscreenCheckBox));
         Control.AddOption(new OptionLightingQuality(Control, _cfg, DropDownLightingQuality));
 
