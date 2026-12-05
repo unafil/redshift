@@ -1,5 +1,6 @@
 using System.Numerics;
 using Content.Shared._Redshift.Light;
+using Content.Shared.Doors.Components;
 using Content.Shared.Mobs;
 using Content.Shared.Mobs.Components;
 using Robust.Shared.Map;
@@ -15,6 +16,8 @@ public sealed class AmbientRoomVacancySystem : EntitySystem
     [Dependency] private readonly IGameTiming _timing = default!;
 
     private readonly Dictionary<EntityUid, HashSet<Vector2i>> _occupants = new();
+    private readonly Dictionary<EntityUid, HashSet<Vector2i>> _barriers = new();
+    private readonly HashSet<Vector2i> _emptyBarriers = new();
     private readonly HashSet<Vector2i> _occupiedRooms = new();
     private DustRoomSearch _rooms = default!;
     private TimeSpan _nextSample;
@@ -22,8 +25,9 @@ public sealed class AmbientRoomVacancySystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        _rooms = new DustRoomSearch(EntityManager, _maps);
+        _rooms = new DustRoomSearch(_maps);
         SubscribeLocalEvent<MapGridComponent, MapInitEvent>(OnGridInit);
+        SubscribeLocalEvent<GridRemovalEvent>(ev => _barriers.Remove(ev.EntityUid));
     }
 
     private void OnGridInit(Entity<MapGridComponent> grid, ref MapInitEvent args)
@@ -40,6 +44,7 @@ public sealed class AmbientRoomVacancySystem : EntitySystem
             return;
 
         _nextSample = now + TimeSpan.FromSeconds(1);
+        CollectBarriers();
         foreach (var tiles in _occupants.Values)
             tiles.Clear();
 
@@ -69,15 +74,61 @@ public sealed class AmbientRoomVacancySystem : EntitySystem
 
         var grids = EntityQueryEnumerator<AmbientDustGridComponent, MapGridComponent>();
         while (grids.MoveNext(out var uid, out var dust, out var grid))
-            UpdateVacancy((uid, grid), dust, now);
+        {
+            var barriers = _barriers.GetValueOrDefault(uid, _emptyBarriers);
+            var topology = EnsureComp<AmbientDustTopologyComponent>(uid);
+            if (!topology.Barriers.SetEquals(barriers))
+            {
+                topology.Barriers = new HashSet<Vector2i>(barriers);
+                Dirty(uid, topology);
+            }
+
+            UpdateVacancy((uid, grid), dust, barriers, now);
+        }
     }
 
-    private void UpdateVacancy(Entity<MapGridComponent> grid, AmbientDustGridComponent dust, TimeSpan now)
+    private void CollectBarriers()
+    {
+        foreach (var tiles in _barriers.Values)
+            tiles.Clear();
+
+        var doors = EntityQueryEnumerator<DoorComponent, TransformComponent>();
+        while (doors.MoveNext(out _, out var xform))
+            AddBarrier(xform);
+
+        var panes = EntityQueryEnumerator<SpriteReflectionSurfaceComponent, TransformComponent>();
+        while (panes.MoveNext(out var pane, out var xform))
+        {
+            if (pane.Glass)
+                AddBarrier(xform);
+        }
+
+        var occluders = EntityQueryEnumerator<OccluderComponent, TransformComponent>();
+        while (occluders.MoveNext(out var occluder, out var xform))
+        {
+            if (occluder.Enabled)
+                AddBarrier(xform);
+        }
+    }
+
+    private void AddBarrier(TransformComponent xform)
+    {
+        if (!xform.Anchored || !TryComp(xform.ParentUid, out MapGridComponent? grid))
+            return;
+
+        if (!_barriers.TryGetValue(xform.ParentUid, out var tiles))
+            _barriers.Add(xform.ParentUid, tiles = new HashSet<Vector2i>());
+
+        tiles.Add(_maps.LocalToTile(xform.ParentUid, grid, xform.Coordinates));
+    }
+
+    private void UpdateVacancy(Entity<MapGridComponent> grid, AmbientDustGridComponent dust,
+        IReadOnlySet<Vector2i> barriers, TimeSpan now)
     {
         _occupiedRooms.Clear();
         if (_occupants.TryGetValue(grid.Owner, out var tiles))
         {
-            _rooms.Reset();
+            _rooms.Reset(barriers);
             foreach (var tile in tiles)
             {
                 if (_rooms.Find(grid, tile) is { } room)

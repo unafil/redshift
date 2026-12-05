@@ -15,6 +15,7 @@ internal sealed class LightBloom : IDisposable
 {
     private static readonly ProtoId<ShaderPrototype> Capture = "RedshiftBloomCapture";
     private static readonly ProtoId<ShaderPrototype> Blur = "RedshiftBloomBlur";
+    private static readonly ProtoId<ShaderPrototype> Downsample = "RedshiftLightBufferCopy";
     private static readonly ProtoId<ShaderPrototype> Composite = "RedshiftLightBloom";
     private static readonly Color Empty = new(0f, 0f, 0f, 0f);
 
@@ -47,7 +48,8 @@ internal sealed class LightBloom : IDisposable
     }
 
     private ViewportResources CreateResources(IClydeViewport _) =>
-        new(_prototypes.Index(Blur).InstanceUnique(), _prototypes.Index(Composite).InstanceUnique());
+        new(_prototypes.Index(Downsample).Instance(), _prototypes.Index(Blur).InstanceUnique(),
+            _prototypes.Index(Composite).InstanceUnique());
 
     public void Draw(in OverlayDrawArgs args)
     {
@@ -62,10 +64,10 @@ internal sealed class LightBloom : IDisposable
 
         var halfSize = new Vector2i((size.X + 1) / 2, (size.Y + 1) / 2);
         var resources = _resources.GetForViewport(viewport, _createResources);
-        var (mask, horizontal) = resources.GetTargets(_clyde, halfSize);
-        var worldToMask = mask.GetWorldToLocalMatrix(eye, viewport.RenderScale * ((Vector2) halfSize / (Vector2) size));
+        var (emission, mask, horizontal) = resources.GetTargets(_clyde, size, halfSize);
+        var worldToMask = emission.GetWorldToLocalMatrix(eye, viewport.RenderScale);
         var world = args.WorldHandle;
-        world.RenderInRenderTarget(mask, () =>
+        world.RenderInRenderTarget(emission, () =>
         {
             world.UseShader(_capture ??= _prototypes.Index(Capture).Instance());
             foreach (var emitter in _emitters)
@@ -77,16 +79,23 @@ internal sealed class LightBloom : IDisposable
         }, Empty);
 
         var screen = args.RenderHandle.DrawingHandleScreen;
+        var blurRect = UIBox2.FromDimensions(Vector2.Zero, halfSize);
+        screen.RenderInRenderTarget(mask, () =>
+        {
+            screen.SetTransform(Matrix3x2.Identity);
+            screen.UseShader(resources.Downsample);
+            screen.DrawTextureRect(emission.Texture, blurRect);
+        }, null);
+
         resources.Horizontal.SetParameter("sampleStep", Vector2.UnitX);
         screen.RenderInRenderTarget(horizontal, () =>
         {
             screen.SetTransform(Matrix3x2.Identity);
             screen.UseShader(resources.Horizontal);
-            screen.DrawTextureRect(mask.Texture, UIBox2.FromDimensions(Vector2.Zero, halfSize));
+            screen.DrawTextureRect(mask.Texture, blurRect);
         }, null);
 
         resources.Composite.SetParameter("sampleStep", Vector2.UnitY);
-        resources.Composite.SetParameter("sceneLight", viewport.LightRenderTarget.Texture);
         world.SetTransform(Matrix3x2.Identity);
         world.UseShader(resources.Composite);
         world.DrawTextureRect(horizontal.Texture, args.WorldBounds);
@@ -127,31 +136,38 @@ internal sealed class LightBloom : IDisposable
 
     private readonly record struct Emitter(Entity<SpriteComponent> Sprite, TransformComponent Transform, Color Tint);
 
-    private sealed class ViewportResources(ShaderInstance horizontal, ShaderInstance composite) : IDisposable
+    private sealed class ViewportResources(ShaderInstance downsample, ShaderInstance horizontal, ShaderInstance composite) : IDisposable
     {
+        public readonly ShaderInstance Downsample = downsample;
         public readonly ShaderInstance Horizontal = horizontal;
         public readonly ShaderInstance Composite = composite;
+        private IRenderTexture? _emission;
         private IRenderTexture? _mask;
         private IRenderTexture? _horizontal;
 
-        public (IRenderTexture Mask, IRenderTexture Horizontal) GetTargets(IClyde clyde, Vector2i size)
+        public (IRenderTexture Emission, IRenderTexture Mask, IRenderTexture Horizontal) GetTargets(
+            IClyde clyde, Vector2i size, Vector2i halfSize)
         {
-            if (_mask is { } mask && _horizontal is { } blur && mask.Size == size)
-                return (mask, blur);
+            if (_emission is { } emission && emission.Size == size && _mask is { } mask && _horizontal is { } blur)
+                return (emission, mask, blur);
 
+            _emission?.Dispose();
             _mask?.Dispose();
             _horizontal?.Dispose();
-            var format = new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8);
             var sampling = new TextureSampleParameters { Filter = true };
-            _mask = clyde.CreateRenderTarget(size, format, sampling, "redshift-bloom-emission");
-            _horizontal = clyde.CreateRenderTarget(size, format, sampling, "redshift-bloom-horizontal");
-            return (_mask, _horizontal);
+            var captureFormat = new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8);
+            var blurFormat = new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba16F);
+            _emission = clyde.CreateRenderTarget(size, captureFormat, sampling, "redshift-bloom-emission");
+            _mask = clyde.CreateRenderTarget(halfSize, blurFormat, sampling, "redshift-bloom-downsample");
+            _horizontal = clyde.CreateRenderTarget(halfSize, blurFormat, sampling, "redshift-bloom-horizontal");
+            return (_emission, _mask, _horizontal);
         }
 
         public void Dispose()
         {
             Horizontal.Dispose();
             Composite.Dispose();
+            _emission?.Dispose();
             _mask?.Dispose();
             _horizontal?.Dispose();
         }

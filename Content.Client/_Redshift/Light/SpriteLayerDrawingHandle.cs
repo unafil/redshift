@@ -52,11 +52,36 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
         return float.IsPositiveInfinity(lowest) ? fallback : lowest;
     }
 
-    public void DrawReflection(Matrix3x2 worldToTarget)
+    public void DrawReflection(SpriteReflectionContacts contacts, Matrix3x2 worldToView, Matrix3x2 viewToTarget,
+        float compression, float contact, bool useStrips)
     {
+        var flip = Matrix3x2.CreateScale(1f, -compression);
+        var viewToReflection = flip * Matrix3x2.CreateTranslation(0f, contact * (1f + compression)) * viewToTarget;
         foreach (var draw in _recorded)
         {
-            _target.SetTransform(draw.Transform * worldToTarget);
+            var view = draw.Transform * worldToView;
+            // Directional railing art normally draws upright. Tilted sprites retain the regular projection.
+            if (useStrips && draw.SubRegion == null && MathF.Abs(view.M12) < 0.001f && view.M22 > 0f &&
+                contacts.TryGetStrips(draw.Texture, out var strips) && strips != null)
+            {
+                foreach (var strip in strips)
+                {
+                    var pixels = draw.Texture.Size;
+                    var quad = draw.Quad;
+                    var left = quad.Left + quad.Width * strip.Left / pixels.X;
+                    var right = quad.Left + quad.Width * strip.Right / pixels.X;
+                    var floor = quad.Top - quad.Height * strip.Bottom / pixels.Y;
+                    var stripContact = view.M22 * floor + view.M32;
+                    var mirror = flip * Matrix3x2.CreateTranslation(0f, stripContact * (1f + compression));
+                    _target.SetTransform(view * mirror * viewToTarget);
+                    _target.DrawTextureRectRegion(draw.Texture, new Box2(left, quad.Bottom, right, quad.Top),
+                        draw.Color, new UIBox2(strip.Left, 0, strip.Right, pixels.Y));
+                }
+
+                continue;
+            }
+
+            _target.SetTransform(view * viewToReflection);
             _target.DrawTextureRectRegion(draw.Texture, draw.Quad, draw.Color, draw.SubRegion);
         }
     }

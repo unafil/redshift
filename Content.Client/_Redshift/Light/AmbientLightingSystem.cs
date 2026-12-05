@@ -17,6 +17,7 @@ public sealed class AmbientLightingSystem : EntitySystem
         _overlay = new AmbientLightingOverlay();
         Subs.CVar(_config, RedshiftCCVars.AmbientDust, enabled => _overlay.DustEnabled = enabled, true);
         Subs.CVar(_config, RedshiftCCVars.LightBloom, enabled => _overlay.BloomEnabled = enabled, true);
+        Subs.CVar(_config, RedshiftCCVars.DebugRoomBoundaries, enabled => _overlay.DebugRoomBoundaries = enabled, true);
         _overlays.AddOverlay(_overlay);
     }
 

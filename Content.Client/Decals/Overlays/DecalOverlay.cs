@@ -5,12 +5,19 @@ using Robust.Client.Graphics;
 using Robust.Shared.Enums;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Enumerators;
+using Robust.Shared.Map.Components; // Redshift - Find visible grids at decal draw depth.
 using Robust.Shared.Prototypes;
+using SpriteDepth = Content.Shared.DrawDepth.DrawDepth; // Redshift - Layer decals above floor reflections.
 
 namespace Content.Client.Decals.Overlays
 {
-    public sealed class DecalOverlay : GridOverlay
+    public sealed class DecalOverlay : Overlay // Redshift - Draw after floor reflections, before furniture.
     {
+        // Redshift - Draw over all visible grids in the entity pass.
+        public override OverlaySpace Space => OverlaySpace.WorldSpaceEntities;
+        private readonly IMapManager _maps = IoCManager.Resolve<IMapManager>();
+        private List<Entity<MapGridComponent>> _grids = new();
+        // End Redshift.
         private readonly SpriteSystem _sprites;
         private readonly IEntityManager _entManager;
         private readonly IPrototypeManager _prototypeManager;
@@ -27,6 +34,7 @@ namespace Content.Client.Decals.Overlays
             _sprites = sprites;
             _entManager = entManager;
             _prototypeManager = prototypeManager;
+            ZIndex = (int) SpriteDepth.Puddles + 2; // Redshift - Above reflections and below HighFloorObjects.
         }
 
         protected override void Draw(in OverlayDrawArgs args)
@@ -34,8 +42,16 @@ namespace Content.Client.Decals.Overlays
             if (args.MapId == MapId.Nullspace)
                 return;
 
-            var owner = Grid.Owner;
+            // Redshift - The entity pass runs once per viewport instead of once per grid.
+            _grids.Clear();
+            _maps.FindGridsIntersecting(args.MapId, args.WorldAABB, ref _grids, includeMap: true);
+            foreach (var grid in _grids)
+                DrawGrid(args, grid.Owner);
+        }
 
+        private void DrawGrid(in OverlayDrawArgs args, EntityUid owner)
+        {
+            // End Redshift.
             if (!_entManager.TryGetComponent(owner, out DecalGridComponent? decalGrid) ||
                 !_entManager.TryGetComponent(owner, out TransformComponent? xform))
             {

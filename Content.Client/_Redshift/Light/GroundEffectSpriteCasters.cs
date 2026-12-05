@@ -72,7 +72,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
         _reflections.Clear();
         var eyeRotation = Matrix3x2.CreateRotation((float) eye.Rotation);
         var inverseEyeRotation = Matrix3x2.CreateRotation(-(float) eye.Rotation);
-        var flip = Matrix3x2.CreateScale(1f, -compression);
+        var viewToTarget = inverseEyeRotation * worldToTarget;
         var viewSurface = eyeRotation.TransformBox(surfaceBounds);
 
         foreach (var caster in _casters)
@@ -127,8 +127,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
             var contact = reflection.HasOverride
                 ? reflection.Fallback
                 : _handle.GetLowestContact(contacts, eyeRotation, reflection.Fallback);
-            var mirror = eyeRotation * flip * Matrix3x2.CreateTranslation(0f, contact * (1f + compression)) * inverseEyeRotation;
-            _handle.DrawReflection(mirror * worldToTarget);
+            _handle.DrawReflection(contacts, eyeRotation, viewToTarget, compression, contact, !reflection.HasOverride);
         }
         _handle.ClearReflection();
     }

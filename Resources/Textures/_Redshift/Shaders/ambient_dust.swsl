@@ -21,12 +21,19 @@ highp float dustMotes(highp vec2 world, highp float density, highp float speed, 
     center.y += 0.08 * sin(TIME * 0.82 + seed * 6.283);
     highp float dist = length(fract(field) - center) / density;
     highp float size = radius * mix(0.65, 1.25, seed);
-    return (1.0 - smoothstep(size * 0.25, size, dist)) * mix(0.45, 1.0, seed);
+    // Give subpixel motes a soft footprint so drifting between pixels cannot switch them off.
+    highp float footprint = max(length(worldDx), length(worldDy));
+    highp float support = size + footprint * 0.65;
+    highp float coverage = size / support;
+    return (1.0 - smoothstep(0.0, support, dist)) * coverage * coverage * mix(0.45, 1.0, seed);
 }
 
 void fragment()
 {
-    highp vec3 lit = texture2D(sceneLight, FRAGCOORD.xy * SCREEN_PIXEL_SIZE).rgb;
+    highp vec2 uv = FRAGCOORD.xy * SCREEN_PIXEL_SIZE;
+    highp vec2 step = vec2(1.5) * SCREEN_PIXEL_SIZE;
+    highp vec3 lit = texture2D(sceneLight, uv).rgb * 0.5;
+    lit += (texture2D(sceneLight, uv + step).rgb + texture2D(sceneLight, uv - step).rgb) * 0.25;
     highp float level = max(lit.r, max(lit.g, lit.b));
     highp float exposure = smoothstep(0.30, 0.95, level);
     if (exposure <= 0.0)

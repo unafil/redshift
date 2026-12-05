@@ -1,4 +1,3 @@
-using Content.Shared.Doors.Components;
 using Robust.Shared.Map.Components;
 
 namespace Content.Shared._Redshift.Light;
@@ -7,7 +6,7 @@ namespace Content.Shared._Redshift.Light;
 /// Finds small enclosed areas on one grid at a time. Doors remain boundaries when open.
 /// The lowest tile coordinate identifies the same room from any seed tile.
 /// </summary>
-public sealed class DustRoomSearch(IEntityManager entities, SharedMapSystem maps)
+public sealed class DustRoomSearch(SharedMapSystem maps)
 {
     private const int MaxRoomTiles = 256;
     private static readonly Vector2i[] Neighbors = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
@@ -16,8 +15,11 @@ public sealed class DustRoomSearch(IEntityManager entities, SharedMapSystem maps
     private readonly HashSet<Vector2i> _queued = new();
     private readonly List<Vector2i> _frontier = new();
 
-    public void Reset()
+    private IReadOnlySet<Vector2i> _barriers = new HashSet<Vector2i>();
+
+    public void Reset(IReadOnlySet<Vector2i> barriers)
     {
+        _barriers = barriers;
         _kinds.Clear();
         _results.Clear();
     }
@@ -79,14 +81,8 @@ public sealed class DustRoomSearch(IEntityManager entities, SharedMapSystem maps
         if (_kinds.TryGetValue(tile, out var cached))
             return cached;
 
-        var anchored = maps.GetAnchoredEntitiesEnumerator(grid.Owner, grid, tile);
-        while (anchored.MoveNext(out var uid))
-        {
-            if (entities.HasComponent<DoorComponent>(uid.Value) ||
-                entities.TryGetComponent(uid.Value, out SpriteReflectionSurfaceComponent? surface) && surface.Glass ||
-                entities.TryGetComponent(uid.Value, out OccluderComponent? occluder) && occluder.Enabled)
-                return _kinds[tile] = TileKind.Barrier;
-        }
+        if (_barriers.Contains(tile))
+            return _kinds[tile] = TileKind.Barrier;
 
         return _kinds[tile] = maps.TryGetTileRef(grid, grid, tile, out var tileRef) && !tileRef.Tile.IsEmpty
             ? TileKind.Floor

@@ -3,19 +3,13 @@ blend_mode add;
 
 #include "/Textures/_Redshift/Shaders/light_bloom_kernel.swsl"
 
-uniform sampler2D sceneLight;
 uniform highp vec2 sampleStep;
 
 void fragment()
 {
     highp vec3 glow = sampleBloom(UV, sampleStep);
     highp float intensity = max(glow.r, max(glow.g, glow.b));
-    if (intensity < 0.002)
-        discard;
-
-    // Preserve a near-fixture fringe on the wall and soften spill into darker surroundings.
-    highp vec3 lit = texture2D(sceneLight, FRAGCOORD.xy * SCREEN_PIXEL_SIZE).rgb;
-    highp float level = max(lit.r, max(lit.g, lit.b));
-    highp float exposure = mix(0.48, 1.0, smoothstep(0.15, 0.65, level));
-    COLOR = vec4(glow / intensity, min(intensity * 1.8 * exposure, 0.52));
+    // The eye's changing illumination mask should not change the brightness of an emissive sprite.
+    highp float fringe = smoothstep(0.0, 0.006, intensity);
+    COLOR = vec4(glow / max(intensity, 0.0001), min(intensity * 1.45, 0.52) * fringe);
 }
