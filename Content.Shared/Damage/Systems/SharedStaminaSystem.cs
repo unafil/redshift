@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Shared._Redshift.MeleeCombat;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Alert;
 using Content.Shared.CCVar;
@@ -465,6 +466,13 @@ public abstract partial class SharedStaminaSystem : EntitySystem
 
         if (!_status.TrySetStatusEffectDuration(ent, StaminaLow, out var status))
             return;
+
+        // Redshift combatants use their own winded speed curve.
+        if (HasComp<RedshiftMeleeCombatantComponent>(ent))
+        {
+            _movementMod.TryUpdateMovementStatus(ent.Owner, status.Value, 1f);
+            return;
+        }
 
         var closest = FixedPoint2.Zero;
 
