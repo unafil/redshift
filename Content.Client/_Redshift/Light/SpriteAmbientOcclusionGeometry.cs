@@ -26,8 +26,6 @@ internal sealed class SpriteAmbientOcclusionGeometry(
     private readonly List<Vector2> _floors = new();
     private readonly List<Vector2> _occlusion = new();
 
-    public bool HasOcclusion => _occlusion.Count > 0;
-
     public bool CollectFloors(MapId map, Box2 bounds)
     {
         _floors.Clear();

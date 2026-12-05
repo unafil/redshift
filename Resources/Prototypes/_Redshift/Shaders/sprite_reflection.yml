@@ -4,11 +4,6 @@
   light_mode: unshaded
 
 - type: shader
-  id: RedshiftSpriteReflectionVisibleCapture
-  kind: source
-  path: "/Textures/_Redshift/Shaders/sprite_reflection_capture.swsl"
-
-- type: shader
   id: RedshiftSpriteReflectionSurface
   kind: source
   path: "/Textures/_Redshift/Shaders/sprite_reflection.swsl"

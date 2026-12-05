@@ -66,7 +66,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
     }
 
     public void DrawReflections(DrawingHandleWorld target, Matrix3x2 worldToTarget, IEye eye,
-        Box2 surfaceBounds, SpriteReflectionContacts contacts, Matrix3x2? worldToVisibilityUv)
+        Box2 surfaceBounds, SpriteReflectionContacts contacts)
     {
         const float compression = 0.78f;
         _reflections.Clear();
@@ -124,7 +124,7 @@ internal sealed class GroundEffectSpriteCasters(IEntityManager entities, IProtot
             var contact = reflection.HasOverride
                 ? reflection.Fallback
                 : _handle.GetLowestContact(contacts, eyeRotation, reflection.Fallback);
-            _handle.DrawReflection(eyeRotation, viewToTarget, compression, contact, worldToVisibilityUv);
+            _handle.DrawReflection(eyeRotation, viewToTarget, compression, contact);
         }
         _handle.EndReflection();
     }

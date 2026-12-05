@@ -20,8 +20,6 @@ namespace Content.Client._Redshift.Light;
 internal sealed class SpriteReflectionOverlay : GridOverlay
 {
     private static readonly ProtoId<ShaderPrototype> CaptureShader = "RedshiftSpriteReflectionCapture";
-    private static readonly ProtoId<ShaderPrototype> VisibleCaptureShader = "RedshiftSpriteReflectionVisibleCapture";
-    private static readonly ProtoId<ShaderPrototype> MaskFillShader = "RedshiftSpriteAOMaskFill";
     private static readonly ProtoId<ShaderPrototype> SurfaceShader = "RedshiftSpriteReflectionSurface";
     private static readonly Color Ice = new(0f, 0f, 0f);
     private static readonly Color Puddle = new(0f, 1f, 0f);
@@ -29,7 +27,6 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
 
     [Dependency] private readonly IClyde _clyde = default!;
     [Dependency] private readonly IEntityManager _entities = default!;
-    [Dependency] private readonly ILightManager _lighting = default!;
     [Dependency] private readonly IMapManager _mapManager = default!;
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
     [Dependency] private readonly SpriteReflectionContacts _contacts = default!;
@@ -42,7 +39,6 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
     private readonly TurfSystem _turfs;
     private readonly EntityQuery<SpriteReflectionSurfaceComponent> _surfaces;
     private readonly GroundEffectSpriteCasters _casters;
-    private readonly SpriteAmbientOcclusionGeometry _visibility;
     private readonly SpriteLayerDrawingHandle _surfaceHandle = new();
     private readonly OverlayResourceCache<ViewportResources> _resources = new();
     private readonly Func<IClydeViewport, ViewportResources> _createResources;
@@ -61,9 +57,7 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
         _turfs = _entities.System<TurfSystem>();
         _surfaces = _entities.GetEntityQuery<SpriteReflectionSurfaceComponent>();
         _casters = new GroundEffectSpriteCasters(_entities, _prototypes);
-        _visibility = new SpriteAmbientOcclusionGeometry(_entities, _mapManager, _lighting);
-        _createResources = _ => new ViewportResources(_prototypes.Index(SurfaceShader).InstanceUnique(),
-            _prototypes.Index(VisibleCaptureShader).InstanceUnique());
+        _createResources = _ => new ViewportResources(_prototypes.Index(SurfaceShader).InstanceUnique());
         // This depth follows liquid surfaces in the entity pass and precedes decals in the grid pass.
         ZIndex = (int) SpriteDepth.Puddles + 1;
     }
@@ -100,7 +94,7 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
         {
             if (!resources.Captured && resources.Bounds is { } bounds)
             {
-                CaptureReflections(args, eye, resources, target, worldToTarget, bounds);
+                CaptureReflections(args, eye, target, worldToTarget, bounds);
                 resources.Captured = true;
             }
 
@@ -140,44 +134,21 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
         }
     }
 
-    private void CaptureReflections(in OverlayDrawArgs args, IEye eye, ViewportResources resources,
-        IRenderTexture target, Matrix3x2 worldToTarget, Box2 bounds)
+    private void CaptureReflections(in OverlayDrawArgs args, IEye eye, IRenderTexture target,
+        Matrix3x2 worldToTarget, Box2 bounds)
     {
         // A caster just outside the viewport can still project into the reflection target.
         var casterBounds = args.WorldBounds.Enlarged(2f);
         var hasCasters = _casters.Collect(args.MapId, casterBounds);
-        var allowCapture = hasCasters && _visibility.CollectOcclusion(args.MapId, args.MapUid, casterBounds.CalcBoundingBox(), eye);
         var world = args.WorldHandle;
-        Matrix3x2? visibilityUv = null;
-        if (allowCapture && _visibility.HasOcclusion)
-        {
-            // Match the source pixels to the render target, with padding for offscreen casters.
-            var pixelsPerMeter = Math.Max(new Vector2(worldToTarget.M11, worldToTarget.M12).Length(),
-                new Vector2(worldToTarget.M21, worldToTarget.M22).Length());
-            var padding = (int) Math.Clamp(MathF.Ceiling(pixelsPerMeter * 2f), 16f, 256f);
-            var mask = resources.GetVisibility(_clyde, target.Size + 2 * padding);
-            var worldToMask = worldToTarget * Matrix3x2.CreateTranslation(padding, padding);
-            world.RenderInRenderTarget(mask, () =>
-            {
-                world.SetTransform(worldToMask);
-                world.UseShader(_prototypes.Index(MaskFillShader).Instance());
-                _visibility.DrawOcclusion(world);
-            }, Color.White);
-
-            visibilityUv = worldToMask * Matrix3x2.CreateScale(1f / mask.Size.X, -1f / mask.Size.Y) *
-                Matrix3x2.CreateTranslation(0f, 1f);
-            resources.VisibleCapture.SetParameter("sourceVisibility", mask.Texture);
-        }
-
+        // A wall can hide the source while the reflecting surface is visible. Clyde's final FOV pass masks the surface.
         world.RenderInRenderTarget(target, () =>
         {
-            if (!allowCapture)
+            if (!hasCasters)
                 return;
 
-            world.UseShader(visibilityUv.HasValue
-                ? resources.VisibleCapture
-                : _capture ??= _prototypes.Index(CaptureShader).Instance());
-            _casters.DrawReflections(world, worldToTarget, eye, bounds.Enlarged(0.10f), _contacts, visibilityUv);
+            world.UseShader(_capture ??= _prototypes.Index(CaptureShader).Instance());
+            _casters.DrawReflections(world, worldToTarget, eye, bounds.Enlarged(0.10f), _contacts);
         }, new Color(0f, 0f, 0f, 0f));
     }
 
@@ -287,10 +258,9 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
     private readonly record struct SpriteSurface(
         Entity<SpriteComponent> Sprite, Vector2 Position, Angle Rotation, Color Material);
 
-    private sealed class ViewportResources(ShaderInstance surface, ShaderInstance visibleCapture) : IDisposable
+    private sealed class ViewportResources(ShaderInstance surface) : IDisposable
     {
         public readonly ShaderInstance Surface = surface;
-        public readonly ShaderInstance VisibleCapture = visibleCapture;
         public readonly List<TileSurface> Tiles = new();
         public readonly HashSet<EntityUid> TileGrids = new();
         public readonly List<SpriteSurface> Sprites = new();
@@ -298,20 +268,8 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
         public bool Captured;
         public Box2? Bounds;
         private IRenderTexture? _target;
-        private IRenderTexture? _visibility;
 
         public void ExpandBounds(Box2 bounds) => Bounds = Bounds is { } current ? current.Union(bounds) : bounds;
-
-        public IRenderTexture GetVisibility(IClyde clyde, Vector2i size)
-        {
-            if (_visibility is { } mask && mask.Size == size)
-                return mask;
-
-            _visibility?.Dispose();
-            _visibility = clyde.CreateRenderTarget(size, new RenderTargetFormatParameters(RenderTargetColorFormat.Rgba8),
-                name: "sprite-reflection-visibility");
-            return _visibility;
-        }
 
         public IRenderTexture GetTarget(IClyde clyde, Vector2i size)
         {
@@ -329,9 +287,7 @@ internal sealed class SpriteReflectionOverlay : GridOverlay
         public void Dispose()
         {
             Surface.Dispose();
-            VisibleCapture.Dispose();
             _target?.Dispose();
-            _visibility?.Dispose();
         }
     }
 }

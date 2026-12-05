@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Robust.Client.Graphics;
 
 namespace Content.Client._Redshift.Light;
@@ -17,8 +16,6 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
     private bool _emissiveOnly;
     private bool _recording;
     private readonly List<LayerDraw> _recorded = new();
-    private readonly List<DrawVertexUV2DColor> _reflectionVertices = new();
-    private Texture? _reflectionTexture;
 
     private readonly record struct LayerDraw(Texture Texture, Box2 Quad, Color Color, UIBox2? SubRegion, Matrix3x2 Transform);
 
@@ -35,8 +32,6 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
     public void BeginReflection(DrawingHandleWorld target)
     {
         Begin(target, Matrix3x2.Identity);
-        _reflectionVertices.Clear();
-        _reflectionTexture = null;
         _recording = true;
     }
 
@@ -58,78 +53,19 @@ internal sealed class SpriteLayerDrawingHandle(ShaderInstance? defaultShader = n
     }
 
     public void DrawReflection(Matrix3x2 worldToView, Matrix3x2 viewToTarget,
-        float compression, float contact, Matrix3x2? worldToVisibilityUv)
+        float compression, float contact)
     {
         var flip = Matrix3x2.CreateScale(1f, -compression);
         var viewToReflection = flip * Matrix3x2.CreateTranslation(0f, contact * (1f + compression)) * viewToTarget;
         foreach (var draw in _recorded)
         {
-            var localToTarget = draw.Transform * worldToView * viewToReflection;
-            if (worldToVisibilityUv is { } visibility)
-                AddMaskedReflection(draw, localToTarget, draw.Transform * visibility);
-            else
-            {
-                _target.SetTransform(localToTarget);
-                _target.DrawTextureRectRegion(draw.Texture, draw.Quad, draw.Color, draw.SubRegion);
-            }
+            _target.SetTransform(draw.Transform * worldToView * viewToReflection);
+            _target.DrawTextureRectRegion(draw.Texture, draw.Quad, draw.Color, draw.SubRegion);
         }
-    }
-
-    private void AddMaskedReflection(in LayerDraw draw, Matrix3x2 localToTarget, Matrix3x2 localToVisibilityUv)
-    {
-        var texture = draw.Texture;
-        var region = draw.SubRegion ?? UIBox2.FromDimensions(Vector2.Zero, texture.Size);
-        if (texture is AtlasTexture atlas)
-        {
-            texture = atlas.SourceTexture;
-            region = new UIBox2(region.TopLeft + atlas.SubRegion.TopLeft, region.BottomRight + atlas.SubRegion.TopLeft);
-        }
-
-        // Primitives bypass Clyde's sprite batching. Keep neighboring quads with the same atlas together.
-        if (_reflectionTexture != texture || _reflectionVertices.Count >= 1536)
-            FlushReflections();
-        _reflectionTexture = texture;
-
-        // UV2 always points to the original, unmirrored fragment's position in the visibility mask.
-        var uvLeft = region.Left / texture.Width;
-        var uvRight = region.Right / texture.Width;
-        var uvTop = 1f - region.Top / texture.Height;
-        var uvBottom = 1f - region.Bottom / texture.Height;
-        var quad = draw.Quad;
-        // Clyde's vertex shader converts modulation to linear for both sprite draws and primitives.
-        var color = draw.Color;
-        var bottomLeft = Vertex(quad.BottomLeft, new Vector2(uvLeft, uvBottom));
-        var bottomRight = Vertex(quad.BottomRight, new Vector2(uvRight, uvBottom));
-        var topLeft = Vertex(quad.TopLeft, new Vector2(uvLeft, uvTop));
-        var topRight = Vertex(quad.TopRight, new Vector2(uvRight, uvTop));
-        _reflectionVertices.Add(bottomLeft);
-        _reflectionVertices.Add(bottomRight);
-        _reflectionVertices.Add(topLeft);
-        _reflectionVertices.Add(topLeft);
-        _reflectionVertices.Add(bottomRight);
-        _reflectionVertices.Add(topRight);
-
-        DrawVertexUV2DColor Vertex(Vector2 position, Vector2 uv) =>
-            new(Vector2.Transform(position, localToTarget), uv, color)
-            {
-                UV2 = Vector2.Transform(position, localToVisibilityUv),
-            };
-    }
-
-    private void FlushReflections()
-    {
-        if (_reflectionTexture == null)
-            return;
-
-        _target.SetTransform(Matrix3x2.Identity);
-        _target.DrawPrimitives(DrawPrimitiveTopology.TriangleList, _reflectionTexture, CollectionsMarshal.AsSpan(_reflectionVertices));
-        _reflectionVertices.Clear();
-        _reflectionTexture = null;
     }
 
     public void EndReflection()
     {
-        FlushReflections();
         _recorded.Clear();
         _recording = false;
     }
